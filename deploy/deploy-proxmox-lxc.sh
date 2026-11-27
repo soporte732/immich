@@ -35,9 +35,11 @@ pct exec "$CTID" -- bash -euo pipefail -c '
   [[ -d /opt/immich/app/www ]] && cp -a /opt/immich/app/www "$BACKUP_DIR/"
 
   rm -rf /opt/immich/app/dist /opt/immich/app/www
-  mkdir -p /opt/immich/app/dist /opt/immich/app/www
+  mkdir -p /opt/immich/app/dist /opt/immich/app/www /build
   tar -xzf /tmp/immich-fork-deploy.tar.gz -C /opt/immich/app
   rm -f /tmp/immich-fork-deploy.tar.gz
+  chown -R immich:immich /opt/immich/app/dist /opt/immich/app/www
+  [[ -d /opt/immich/geodata ]] && ln -sfn /opt/immich/geodata /build/geodata
 '
 
 echo "==> [4/5] Iniciando immich-web.service (ejecuta migraciones automáticamente)..."
