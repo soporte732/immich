@@ -18,8 +18,8 @@ pnpm install --frozen-lockfile
 echo "==> [2/4] Compilando @immich/sdk, @immich/plugin-sdk, server y web..."
 pnpm --filter @immich/sdk build
 pnpm --filter @immich/plugin-sdk build
-pnpm --filter immich build
-pnpm --filter @immich/web build
+pnpm --filter ./server build
+pnpm --filter ./web build
 
 echo "==> [3/4] Empaquetando artefactos de despliegue..."
 mkdir -p "$STAGE_DIR/dist" "$STAGE_DIR/www"
