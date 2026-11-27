@@ -154,7 +154,7 @@ export class SecretFolderService {
       type: item.type,
       originalFileName: item.originalFileName,
       localDateTime: asDateTimeString(item.localDateTime),
-      duration: item.duration ?? null,
+      duration: item.duration != null ? String(item.duration) : null,
     }));
   }
 

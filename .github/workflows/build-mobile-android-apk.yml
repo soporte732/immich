@@ -26,7 +26,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: 'zulu'
 
       - name: Setup Flutter 3.44.1
         uses: subosito/flutter-action@v2
@@ -37,11 +37,17 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
 
+      - name: Generate translations and Pigeon platform APIs
+        run: |
+          dart run easy_localization:generate -S ../i18n
+          dart run bin/generate_keys.dart
+          ls pigeon/*.dart | xargs -n1 -P4 -I{} dart run pigeon --input {}
+
       - name: Build Android APK
-        run: flutter build apk --debug --no-tree-shake-icons
+        run: flutter build apk --release
 
       - name: Copy APK with friendly name
-        run: cp build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/immich-mobile-android.apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/immich-mobile-android.apk
 
       - name: Upload Mobile APK artifact
         uses: actions/upload-artifact@v4

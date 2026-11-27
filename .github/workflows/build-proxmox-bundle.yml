@@ -28,6 +28,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build internal workspace SDKs
+        run: |
+          pnpm --filter @immich/plugin-sdk build
+          pnpm --filter @immich/sdk build
+
       - name: Typecheck server
         run: pnpm --filter immich check
 

@@ -15,7 +15,8 @@ cd "$ROOT_DIR"
 corepack enable || true
 pnpm install --frozen-lockfile
 
-echo "==> [2/4] Compilando @immich/sdk, server y web..."
+echo "==> [2/4] Compilando @immich/plugin-sdk, @immich/sdk, server y web..."
+pnpm --filter @immich/plugin-sdk build
 pnpm --filter @immich/sdk build
 pnpm --filter immich build
 pnpm --filter @immich/web build

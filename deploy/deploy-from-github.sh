@@ -29,11 +29,19 @@ echo "==> Consultando último release de https://github.com/$REPO ..."
 RELEASE_JSON="$(curl -fsSL "${AUTH_HEADER[@]}" -H "Accept: application/vnd.github+json" \
   "https://api.github.com/repos/$REPO/releases/latest")"
 
-ASSET_URL="$(printf '%s' "$RELEASE_JSON" | grep -oE '"url":\s*"https://api\.github\.com/repos/[^"]+/releases/assets/[0-9]+"|"name":\s*"[^"]+"' | \
-  paste - - | grep 'immich-fork-deploy.tar.gz' | head -n1 | sed -E 's/.*"url":\s*"([^"]+)".*/\1/')"
+ASSET_URL="$(printf '%s' "$RELEASE_JSON" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+for a in data.get("assets", []):
+    if a.get("name") == "immich-fork-deploy.tar.gz":
+        print(a.get("url", ""))
+        break
+')"
 
 if [[ -z "$ASSET_URL" ]]; then
-  echo "Error: no se encontró immich-fork-deploy.tar.gz en el último release de $REPO."
+  echo "ERROR: No se encontró 'immich-fork-deploy.tar.gz' en el último release de $REPO."
+  echo "Revisa que el workflow 'Build & Test Immich Fork (Proxmox LXC Bundle)' haya terminado en verde:"
+  echo "  https://github.com/$REPO/actions"
   exit 1
 fi
 
