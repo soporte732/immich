@@ -1,0 +1,112 @@
+package com.immich.tv.data.repository
+
+import com.immich.tv.data.local.AccountStorage
+import com.immich.tv.data.remote.ImmichClientFactory
+import com.immich.tv.data.remote.dto.LoginRequest
+import com.immich.tv.domain.model.AccountProfile
+import com.immich.tv.domain.model.AuthType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import java.util.UUID
+
+class AccountRepository(
+    private val storage: AccountStorage,
+    private val clientFactory: ImmichClientFactory
+) {
+    val accounts: StateFlow<List<AccountProfile>> = storage.accounts
+    val defaultVideoLoop: StateFlow<Boolean> = storage.defaultVideoLoop
+
+    val activeAccount: Flow<AccountProfile?> = combine(
+        storage.accounts,
+        storage.activeAccountId
+    ) { list, activeId ->
+        list.firstOrNull { it.id == activeId } ?: list.firstOrNull()
+    }
+
+    fun getActiveAccountSnapshot(): AccountProfile? {
+        val activeId = storage.activeAccountId.value
+        return storage.accounts.value.firstOrNull { it.id == activeId }
+            ?: storage.accounts.value.firstOrNull()
+    }
+
+    suspend fun addAccountWithPassword(
+        serverUrl: String,
+        email: String,
+        password: String,
+        customLabel: String? = null
+    ): Result<AccountProfile> = runCatching {
+        val normalizedUrl = normalizeServerUrl(serverUrl)
+        val api = clientFactory.createApi(normalizedUrl)
+        val response = api.login(LoginRequest(email = email.trim(), password = password))
+        val account = AccountProfile(
+            id = UUID.randomUUID().toString(),
+            displayName = customLabel?.takeIf { it.isNotBlank() }
+                ?: response.name.takeIf { it.isNotBlank() }
+                ?: email.substringBefore("@"),
+            email = response.userEmail.ifBlank { email.trim() },
+            serverUrl = normalizedUrl,
+            authType = AuthType.ACCESS_TOKEN,
+            credential = response.accessToken,
+            accentColorHex = pickAccentColor(storage.accounts.value.size)
+        )
+        storage.saveAccount(account)
+        account
+    }
+
+    suspend fun addAccountWithApiKey(
+        serverUrl: String,
+        apiKey: String,
+        customLabel: String? = null
+    ): Result<AccountProfile> = runCatching {
+        val normalizedUrl = normalizeServerUrl(serverUrl)
+        val api = clientFactory.createApi(normalizedUrl)
+        val me = api.getMeWithApiKey(apiKey.trim())
+        val account = AccountProfile(
+            id = UUID.randomUUID().toString(),
+            displayName = customLabel?.takeIf { it.isNotBlank() }
+                ?: me.name.takeIf { it.isNotBlank() }
+                ?: me.email.substringBefore("@").ifBlank { "Usuario Immich" },
+            email = me.email,
+            serverUrl = normalizedUrl,
+            authType = AuthType.API_KEY,
+            credential = apiKey.trim(),
+            accentColorHex = pickAccentColor(storage.accounts.value.size)
+        )
+        storage.saveAccount(account)
+        account
+    }
+
+    fun switchAccount(accountId: String) {
+        storage.setActiveAccount(accountId)
+    }
+
+    fun removeAccount(accountId: String) {
+        storage.removeAccount(accountId)
+    }
+
+    fun setDefaultVideoLoop(enabled: Boolean) {
+        storage.setDefaultVideoLoop(enabled)
+    }
+
+    private fun normalizeServerUrl(raw: String): String {
+        val trimmed = raw.trim().trimEnd('/')
+        return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+    }
+
+    private fun pickAccentColor(index: Int): Long {
+        val palette = listOf(
+            0xFF4250AF,
+            0xFF0EA5E9,
+            0xFF10B981,
+            0xFFF59E0B,
+            0xFFE11D48,
+            0xFF8B5CF6
+        )
+        return palette[index % palette.size]
+    }
+}

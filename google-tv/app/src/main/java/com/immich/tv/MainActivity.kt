@@ -1,0 +1,143 @@
+package com.immich.tv
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.immich.tv.domain.model.MediaAsset
+import com.immich.tv.ui.accounts.AccountSelectorScreen
+import com.immich.tv.ui.accounts.AddAccountScreen
+import com.immich.tv.ui.gallery.GalleryController
+import com.immich.tv.ui.gallery.GalleryScreen
+import com.immich.tv.ui.theme.ImmichTvTheme
+import com.immich.tv.ui.viewer.MediaViewerScreen
+
+private sealed interface ScreenRoute {
+    data object AccountSelector : ScreenRoute
+    data object AddAccount : ScreenRoute
+    data object Gallery : ScreenRoute
+    data class Viewer(val assets: List<MediaAsset>, val index: Int) : ScreenRoute
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val container = (application as ImmichTvApp).container
+        setContent {
+            ImmichTvTheme {
+                ImmichTvRoot(container = container)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImmichTvRoot(container: AppContainer) {
+    val accounts by container.accountRepository.accounts.collectAsState()
+    val activeAccount by container.accountRepository.activeAccount.collectAsState(
+        initial = container.accountRepository.getActiveAccountSnapshot()
+    )
+    val defaultVideoLoop by container.accountRepository.defaultVideoLoop.collectAsState()
+
+    var currentRoute by remember {
+        mutableStateOf<ScreenRoute>(
+            if (accounts.size == 1) ScreenRoute.Gallery else ScreenRoute.AccountSelector
+        )
+    }
+
+    val scope = rememberCoroutineScope()
+    val galleryController = remember { GalleryController(container.mediaRepository, scope) }
+    val galleryState by galleryController.state.collectAsState()
+
+    val imageLoader = remember(activeAccount?.id, activeAccount?.credential) {
+        container.createImageLoader(activeAccount)
+    }
+    val videoDataSourceFactory = remember(activeAccount?.id, activeAccount?.credential) {
+        container.createVideoDataSourceFactory(activeAccount)
+    }
+
+    LaunchedEffect(activeAccount?.id) {
+        val acc = activeAccount
+        if (acc != null) {
+            galleryController.bindAccount(acc)
+        }
+    }
+
+    when (val route = currentRoute) {
+        ScreenRoute.AccountSelector -> {
+            AccountSelectorScreen(
+                accounts = accounts,
+                onSelectAccount = { selected ->
+                    container.accountRepository.switchAccount(selected.id)
+                    currentRoute = ScreenRoute.Gallery
+                },
+                onAddAccount = {
+                    currentRoute = ScreenRoute.AddAccount
+                },
+                onDeleteAccount = { target ->
+                    container.accountRepository.removeAccount(target.id)
+                }
+            )
+        }
+
+        ScreenRoute.AddAccount -> {
+            AddAccountScreen(
+                accountRepository = container.accountRepository,
+                onAccountAdded = {
+                    currentRoute = ScreenRoute.Gallery
+                },
+                onCancel = {
+                    currentRoute = ScreenRoute.AccountSelector
+                }
+            )
+        }
+
+        ScreenRoute.Gallery -> {
+            val acc = activeAccount
+            if (acc == null) {
+                currentRoute = ScreenRoute.AccountSelector
+            } else {
+                GalleryScreen(
+                    account = acc,
+                    imageLoader = imageLoader,
+                    uiState = galleryState,
+                    defaultVideoLoop = defaultVideoLoop,
+                    onSelectTab = galleryController::selectTab,
+                    onOpenAlbum = galleryController::openAlbum,
+                    onCloseAlbum = galleryController::closeAlbum,
+                    onOpenAsset = { list, index ->
+                        currentRoute = ScreenRoute.Viewer(list, index)
+                    },
+                    onLoadMore = galleryController::loadMoreIfAvailable,
+                    onRefresh = galleryController::refresh,
+                    onToggleDefaultLoop = {
+                        container.accountRepository.setDefaultVideoLoop(!defaultVideoLoop)
+                    },
+                    onSwitchAccount = {
+                        currentRoute = ScreenRoute.AccountSelector
+                    }
+                )
+            }
+        }
+
+        is ScreenRoute.Viewer -> {
+            MediaViewerScreen(
+                assets = route.assets,
+                initialIndex = route.index,
+                defaultVideoLoop = defaultVideoLoop,
+                imageLoader = imageLoader,
+                videoDataSourceFactory = videoDataSourceFactory,
+                onClose = {
+                    currentRoute = ScreenRoute.Gallery
+                }
+            )
+        }
+    }
+}

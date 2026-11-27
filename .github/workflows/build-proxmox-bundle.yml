@@ -1,0 +1,52 @@
+name: Build & Test Immich Fork (Proxmox LXC Bundle)
+
+on:
+  push:
+    branches: [ custom/*, main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck server
+        run: pnpm --filter immich check
+
+      - name: Run SecretFolderService unit tests
+        run: pnpm --filter immich test -- --run src/services/secret-folder.service.spec.ts
+
+      - name: Build Proxmox LXC deployment bundle
+        run: bash deploy/build-release-bundle.sh immich-fork-deploy.tar.gz
+
+      - name: Upload Proxmox bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: immich-fork-proxmox-v3.0.1
+          path: immich-fork-deploy.tar.gz
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            immich-fork-deploy.tar.gz
+            deploy/deploy-proxmox-lxc.sh

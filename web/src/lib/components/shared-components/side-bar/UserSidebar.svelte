@@ -14,6 +14,8 @@
     mdiAccountOutline,
     mdiArchiveArrowDown,
     mdiArchiveArrowDownOutline,
+    mdiFolderLock,
+    mdiFolderLockOutline,
     mdiFolderOutline,
     mdiHeart,
     mdiHeartOutline,
@@ -106,6 +108,13 @@
   />
 
   <NavbarItem title={$t('locked_folder')} href={Route.locked()} icon={mdiLockOutline} activeIcon={mdiLock} />
+
+  <NavbarItem
+    title="Carpetas secretas"
+    href="/secret-folders"
+    icon={mdiFolderLockOutline}
+    activeIcon={mdiFolderLock}
+  />
 
   {#if featureFlagsManager.value.trash}
     <NavbarItem title={$t('trash')} href={Route.trash()} icon={mdiTrashCanOutline} activeIcon={mdiTrashCan} />

@@ -33,6 +33,7 @@ import { PersonRepository } from 'src/repositories/person.repository';
 import { PluginRepository } from 'src/repositories/plugin.repository';
 import { ProcessRepository } from 'src/repositories/process.repository';
 import { SearchRepository } from 'src/repositories/search.repository';
+import { SecretFolderRepository } from 'src/repositories/secret-folder.repository';
 import { ServerInfoRepository } from 'src/repositories/server-info.repository';
 import { SessionRepository } from 'src/repositories/session.repository';
 import { SharedLinkAssetRepository } from 'src/repositories/shared-link-asset.repository';
@@ -88,6 +89,7 @@ export const repositories = [
   PluginRepository,
   ProcessRepository,
   SearchRepository,
+  SecretFolderRepository,
   SessionRepository,
   ServerInfoRepository,
   SharedLinkRepository,

@@ -28,6 +28,7 @@ import { PersonService } from 'src/services/person.service';
 import { PluginService } from 'src/services/plugin.service';
 import { QueueService } from 'src/services/queue.service';
 import { SearchService } from 'src/services/search.service';
+import { SecretFolderService } from 'src/services/secret-folder.service';
 import { ServerService } from 'src/services/server.service';
 import { SessionService } from 'src/services/session.service';
 import { SharedLinkService } from 'src/services/shared-link.service';
@@ -81,6 +82,7 @@ export const services = [
   PluginService,
   QueueService,
   SearchService,
+  SecretFolderService,
   ServerService,
   SessionService,
   SharedLinkService,

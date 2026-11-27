@@ -65,6 +65,8 @@ import { PersonAuditTable } from 'src/schema/tables/person-audit.table';
 import { PersonTable } from 'src/schema/tables/person.table';
 import { PluginMethodTable } from 'src/schema/tables/plugin-method.table';
 import { PluginTable } from 'src/schema/tables/plugin.table';
+import { SecretFolderAssetTable } from 'src/schema/tables/secret-folder-asset.table';
+import { SecretFolderTable } from 'src/schema/tables/secret-folder.table';
 import { SessionTable } from 'src/schema/tables/session.table';
 import { SharedLinkAssetTable } from 'src/schema/tables/shared-link-asset.table';
 import { SharedLinkTable } from 'src/schema/tables/shared-link.table';
@@ -130,6 +132,8 @@ export class ImmichDatabase {
     PartnerTable,
     PersonTable,
     PersonAuditTable,
+    SecretFolderTable,
+    SecretFolderAssetTable,
     SessionTable,
     SharedLinkAssetTable,
     SharedLinkTable,
@@ -243,6 +247,9 @@ export interface DB {
 
   person: PersonTable;
   person_audit: PersonAuditTable;
+
+  secret_folder: SecretFolderTable;
+  secret_folder_asset: SecretFolderAssetTable;
 
   session: SessionTable;
   session_sync_checkpoint: SessionSyncCheckpointTable;

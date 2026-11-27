@@ -1,0 +1,582 @@
+package com.immich.tv.ui.viewer
+
+import android.view.KeyEvent
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import androidx.tv.material3.Button
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
+import androidx.tv.material3.OutlinedButton
+import androidx.tv.material3.Text
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import com.immich.tv.domain.model.MediaAsset
+import com.immich.tv.domain.model.MediaType
+import com.immich.tv.ui.theme.ImmichColors
+import kotlinx.coroutines.delay
+
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun MediaViewerScreen(
+    assets: List<MediaAsset>,
+    initialIndex: Int,
+    defaultVideoLoop: Boolean,
+    imageLoader: ImageLoader,
+    videoDataSourceFactory: OkHttpDataSource.Factory,
+    onClose: () -> Unit
+) {
+    if (assets.isEmpty()) {
+        onClose()
+        return
+    }
+
+    var currentIndex by remember { mutableIntStateOf(initialIndex.coerceIn(0, assets.lastIndex)) }
+    val currentAsset = assets[currentIndex]
+
+    val hasPrevious = currentIndex > 0
+    val hasNext = currentIndex < assets.lastIndex
+
+    if (currentAsset.type == MediaType.VIDEO) {
+        VideoPlayerView(
+            asset = currentAsset,
+            indexLabel = "${currentIndex + 1} / ${assets.size}",
+            initialLoopEnabled = defaultVideoLoop,
+            dataSourceFactory = videoDataSourceFactory,
+            hasPrevious = hasPrevious,
+            hasNext = hasNext,
+            onPrevious = { if (hasPrevious) currentIndex-- },
+            onNext = { if (hasNext) currentIndex++ },
+            onClose = onClose
+        )
+    } else {
+        PhotoViewerView(
+            asset = currentAsset,
+            indexLabel = "${currentIndex + 1} / ${assets.size}",
+            imageLoader = imageLoader,
+            hasPrevious = hasPrevious,
+            hasNext = hasNext,
+            onPrevious = { if (hasPrevious) currentIndex-- },
+            onNext = { if (hasNext) currentIndex++ },
+            onClose = onClose
+        )
+    }
+}
+
+@kotlin.OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun PhotoViewerView(
+    asset: MediaAsset,
+    indexLabel: String,
+    imageLoader: ImageLoader,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit
+) {
+    var showOverlay by remember { mutableStateOf(true) }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(asset.id, showOverlay) {
+        if (showOverlay) {
+            delay(3500)
+            showOverlay = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                    when (keyEvent.nativeKeyEvent.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> {
+                            if (hasPrevious) onPrevious()
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            if (hasNext) onNext()
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                            showOverlay = !showOverlay
+                            true
+                        }
+                        KeyEvent.KEYCODE_BACK -> {
+                            onClose()
+                            true
+                        }
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+            }
+    ) {
+        AsyncImage(
+            model = asset.previewUrl,
+            imageLoader = imageLoader,
+            contentDescription = asset.fileName,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        AnimatedVisibility(
+            visible = showOverlay,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopStart)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)
+                        )
+                    )
+                    .padding(horizontal = 36.dp, vertical = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = asset.fileName,
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = asset.createdAt.take(10),
+                        color = ImmichColors.TextSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+                Text(
+                    text = "$indexLabel  •  ◀ / ▶ para navegar",
+                    color = ImmichColors.TextSecondary,
+                    fontSize = 14.sp
+                )
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun VideoPlayerView(
+    asset: MediaAsset,
+    indexLabel: String,
+    initialLoopEnabled: Boolean,
+    dataSourceFactory: OkHttpDataSource.Factory,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    var isLoopEnabled by remember { mutableStateOf(initialLoopEnabled) }
+    var isPlaying by remember { mutableStateOf(true) }
+    var showControls by remember { mutableStateOf(true) }
+    var controlsTrigger by remember { mutableIntStateOf(0) }
+    var triedFallbackOriginal by remember(asset.id) { mutableStateOf(false) }
+    var currentPosMs by remember(asset.id) { mutableLongStateOf(0L) }
+    var durationMs by remember(asset.id) { mutableLongStateOf(0L) }
+
+    val playButtonFocus = remember { FocusRequester() }
+
+    val exoPlayer = remember(context, dataSourceFactory) {
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .build()
+    }
+
+    LaunchedEffect(asset.id) {
+        triedFallbackOriginal = false
+        exoPlayer.repeatMode = if (isLoopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        exoPlayer.setMediaItem(MediaItem.fromUri(asset.videoPlaybackUrl))
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = true
+    }
+
+    LaunchedEffect(isLoopEnabled) {
+        exoPlayer.repeatMode = if (isLoopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
+    DisposableEffect(exoPlayer, asset.id) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (!triedFallbackOriginal) {
+                    triedFallbackOriginal = true
+                    exoPlayer.setMediaItem(MediaItem.fromUri(asset.originalUrl))
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = true
+                }
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose {
+            exoPlayer.removeListener(listener)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            exoPlayer.release()
+        }
+    }
+
+    LaunchedEffect(exoPlayer) {
+        while (true) {
+            currentPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            durationMs = exoPlayer.duration.coerceAtLeast(0L)
+            delay(500)
+        }
+    }
+
+    LaunchedEffect(showControls, controlsTrigger) {
+        if (showControls) {
+            runCatching { playButtonFocus.requestFocus() }
+            delay(5000)
+            showControls = false
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                    val code = keyEvent.nativeKeyEvent.keyCode
+                    if (code == KeyEvent.KEYCODE_BACK) {
+                        if (showControls) {
+                            showControls = false
+                        } else {
+                            onClose()
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    if (!showControls && (
+                            code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                                code == KeyEvent.KEYCODE_ENTER ||
+                                code == KeyEvent.KEYCODE_DPAD_UP ||
+                                code == KeyEvent.KEYCODE_DPAD_DOWN ||
+                                code == KeyEvent.KEYCODE_DPAD_LEFT ||
+                                code == KeyEvent.KEYCODE_DPAD_RIGHT
+                            )
+                    ) {
+                        showControls = true
+                        controlsTrigger++
+                        return@onPreviewKeyEvent true
+                    }
+                    if (showControls) {
+                        controlsTrigger++
+                    }
+                }
+                false
+            }
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    player = exoPlayer
+                    useController = false
+                    keepScreenOn = true
+                }
+            },
+            update = { view ->
+                view.player = exoPlayer
+                view.keepScreenOn = isPlaying
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Indicador discreto cuando el loop infinito está activo y los controles están ocultos
+        if (isLoopEnabled && !showControls) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(24.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.RepeatOne,
+                    contentDescription = "Loop activo",
+                    tint = ImmichColors.Success,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Loop ∞",
+                    color = Color.White,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showControls,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Cabecera superior
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)
+                            )
+                        )
+                        .padding(horizontal = 36.dp, vertical = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = asset.fileName,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "$indexLabel  •  ${formatTimeMs(currentPosMs)} / ${formatTimeMs(durationMs)}",
+                            color = ImmichColors.TextSecondary,
+                            fontSize = 14.sp
+                        )
+                    }
+                    OutlinedButton(onClick = onClose) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Salir",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Volver")
+                    }
+                }
+
+                // Barra inferior de controles TV
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                            )
+                        )
+                        .padding(horizontal = 36.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Barra de progreso simple
+                    val progress = if (durationMs > 0L) (currentPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color.White.copy(alpha = 0.25f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .height(6.dp)
+                                .background(ImmichColors.Primary)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                controlsTrigger++
+                                onPrevious()
+                            },
+                            enabled = hasPrevious
+                        ) {
+                            Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                controlsTrigger++
+                                exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                            }
+                        ) {
+                            Icon(Icons.Default.Replay10, contentDescription = "Retroceder 10s")
+                        }
+
+                        Button(
+                            onClick = {
+                                controlsTrigger++
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            },
+                            modifier = Modifier.focusRequester(playButtonFocus)
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (isPlaying) "Pausar" else "Reproducir"
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isPlaying) "Pausar" else "Reproducir")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                controlsTrigger++
+                                val target = exoPlayer.currentPosition + 10_000L
+                                exoPlayer.seekTo(if (durationMs > 0L) target.coerceAtMost(durationMs) else target)
+                            }
+                        ) {
+                            Icon(Icons.Default.Forward10, contentDescription = "Adelantar 10s")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                controlsTrigger++
+                                onNext()
+                            },
+                            enabled = hasNext
+                        ) {
+                            Icon(Icons.Default.SkipNext, contentDescription = "Siguiente")
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        // Toggle de Loop Indefinido
+                        if (isLoopEnabled) {
+                            Button(
+                                onClick = {
+                                    controlsTrigger++
+                                    isLoopEnabled = false
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.RepeatOne,
+                                    contentDescription = "Loop indefinido activado",
+                                    tint = ImmichColors.Success
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Loop ∞: ON")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    controlsTrigger++
+                                    isLoopEnabled = true
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Repeat,
+                                    contentDescription = "Activar loop indefinido"
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Loop ∞: OFF")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatTimeMs(ms: Long): String {
+    val totalSeconds = ms / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0) {
+        String.format("%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format("%02d:%02d", minutes, seconds)
+    }
+}
