@@ -391,7 +391,7 @@ class QrPairingServer(
 
     <label style="display:flex;align-items:center;gap:10px;margin-top:14px;cursor:pointer;font-weight:500;">
       <input id="isHidden" type="checkbox" style="width:18px;height:18px;">
-      <span>Cuenta oculta (no mostrar al iniciar; solo en icono de info)</span>
+      <span>No mostrar en pantalla de inicio (solo desde el icono ⓘ)</span>
     </label>
 
     <button id="submitBtn" class="btn" type="submit">Conectar TV</button>

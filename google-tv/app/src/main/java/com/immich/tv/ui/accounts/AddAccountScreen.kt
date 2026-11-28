@@ -468,18 +468,18 @@ fun AddAccountScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Visibilidad al iniciar",
+                        text = "Mostrar en pantalla de inicio",
                         color = ImmichColors.TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium
                     )
                     if (isHidden) {
                         Button(onClick = { isHidden = false }) {
-                            Text("Cuenta oculta: SÍ")
+                            Text("En inicio: NO")
                         }
                     } else {
                         OutlinedButton(onClick = { isHidden = true }) {
-                            Text("Cuenta oculta: NO")
+                            Text("En inicio: SÍ")
                         }
                     }
                 }

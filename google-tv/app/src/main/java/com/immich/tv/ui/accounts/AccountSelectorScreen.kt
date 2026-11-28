@@ -88,7 +88,7 @@ fun AccountSelectorScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = if (showingHidden) "Immich TV • Privado" else "Immich TV",
+                text = "Immich TV",
                 color = ImmichColors.Primary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold
@@ -96,8 +96,8 @@ fun AccountSelectorScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = when {
-                    showingHidden && displayedAccounts.isEmpty() -> "No hay cuentas ocultas"
-                    showingHidden -> "Cuentas ocultas"
+                    showingHidden && displayedAccounts.isEmpty() -> "Sin perfiles adicionales"
+                    showingHidden -> "Perfiles"
                     displayedAccounts.isEmpty() -> "Conecta tu primera cuenta"
                     else -> "¿Qué cuenta quieres ver?"
                 },
@@ -214,13 +214,8 @@ fun AccountSelectorScreen(
                             ) {
                                 Icon(
                                     imageVector = if (account.isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                    contentDescription = if (account.isHidden) "Mostrar al inicio" else "Ocultar cuenta",
+                                    contentDescription = if (account.isHidden) "Mostrar al inicio" else "Quitar del inicio",
                                     modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (account.isHidden) "Mostrar" else "Ocultar",
-                                    fontSize = 11.sp
                                 )
                             }
                             OutlinedButton(onClick = { onDeleteAccount(account) }) {
