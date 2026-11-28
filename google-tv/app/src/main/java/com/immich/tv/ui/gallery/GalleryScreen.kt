@@ -2,6 +2,7 @@ package com.immich.tv.ui.gallery
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -104,14 +106,21 @@ fun GalleryScreen(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .background(ImmichColors.Background)
+            .background(
+                Brush.verticalGradient(
+                    listOf(ImmichColors.BackgroundAccent, ImmichColors.Background)
+                )
+            )
     ) {
-        // Barra lateral compacta y colapsable para navegación D-Pad
+        // Barra lateral flotante, compacta y colapsable
         Column(
             modifier = Modifier
+                .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
                 .width(sidebarWidth)
                 .fillMaxHeight()
+                .clip(RoundedCornerShape(22.dp))
                 .background(ImmichColors.Surface)
+                .border(1.dp, ImmichColors.Border, RoundedCornerShape(22.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = if (sidebarExpanded) 12.dp else 8.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -277,9 +286,31 @@ fun GalleryScreen(
                     Text(
                         text = uiState.selectedAlbum?.name ?: uiState.selectedTab.title,
                         color = ImmichColors.TextPrimary,
-                        fontSize = 26.sp,
+                        fontSize = 28.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    val countBadge = when {
+                        uiState.selectedTab == GalleryTab.ALBUMS && uiState.selectedAlbum == null && uiState.albums.isNotEmpty() ->
+                            "${uiState.albums.size} álbumes"
+                        uiState.assets.isNotEmpty() -> "${uiState.assets.size}"
+                        else -> null
+                    }
+                    if (countBadge != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(ImmichColors.SurfaceElevated)
+                                .border(1.dp, ImmichColors.Border, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = countBadge,
+                                color = ImmichColors.TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
 
                 if (uiState.assets.isNotEmpty() && !(uiState.selectedTab == GalleryTab.ALBUMS && uiState.selectedAlbum == null)) {
@@ -529,8 +560,12 @@ private fun AlbumCard(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.7f))
-                    .padding(10.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                        )
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Text(
                     text = album.name,

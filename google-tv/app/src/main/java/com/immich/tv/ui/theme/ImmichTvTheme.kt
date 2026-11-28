@@ -12,8 +12,10 @@ import androidx.tv.material3.lightColorScheme
 
 data class ImmichColorPalette(
     val Background: Color,
+    val BackgroundAccent: Color,
     val Surface: Color,
     val SurfaceElevated: Color,
+    val Border: Color,
     val Primary: Color,
     val Secondary: Color,
     val TextPrimary: Color,
@@ -23,25 +25,29 @@ data class ImmichColorPalette(
 )
 
 private val DarkImmichPalette = ImmichColorPalette(
-    Background = Color(0xFF0F1115),
-    Surface = Color(0xFF1A1D24),
-    SurfaceElevated = Color(0xFF252A34),
-    Primary = Color(0xFF5B6CFF),
+    Background = Color(0xFF0A0C10),
+    BackgroundAccent = Color(0xFF131826),
+    Surface = Color(0xFF141821),
+    SurfaceElevated = Color(0xFF1E2432),
+    Border = Color(0x26FFFFFF),
+    Primary = Color(0xFF6366F1),
     Secondary = Color(0xFF38BDF8),
-    TextPrimary = Color(0xFFF3F4F6),
-    TextSecondary = Color(0xFF9CA3AF),
-    Danger = Color(0xFFEF4444),
-    Success = Color(0xFF10B981)
+    TextPrimary = Color(0xFFF8FAFC),
+    TextSecondary = Color(0xFF94A3B8),
+    Danger = Color(0xFFF87171),
+    Success = Color(0xFF34D399)
 )
 
 private val LightImmichPalette = ImmichColorPalette(
-    Background = Color(0xFFF1F4F9),
+    Background = Color(0xFFF3F5FA),
+    BackgroundAccent = Color(0xFFE8EEFB),
     Surface = Color(0xFFFFFFFF),
-    SurfaceElevated = Color(0xFFE2E8F0),
-    Primary = Color(0xFF4250AF),
+    SurfaceElevated = Color(0xFFE9EEF5),
+    Border = Color(0x1F0F172A),
+    Primary = Color(0xFF4F46E5),
     Secondary = Color(0xFF0284C7),
-    TextPrimary = Color(0xFF111827),
-    TextSecondary = Color(0xFF4B5563),
+    TextPrimary = Color(0xFF0F172A),
+    TextSecondary = Color(0xFF475569),
     Danger = Color(0xFFDC2626),
     Success = Color(0xFF059669)
 )
@@ -51,10 +57,14 @@ private val LocalImmichColorPalette = staticCompositionLocalOf { DarkImmichPalet
 object ImmichColors {
     val Background: Color
         @Composable @ReadOnlyComposable get() = LocalImmichColorPalette.current.Background
+    val BackgroundAccent: Color
+        @Composable @ReadOnlyComposable get() = LocalImmichColorPalette.current.BackgroundAccent
     val Surface: Color
         @Composable @ReadOnlyComposable get() = LocalImmichColorPalette.current.Surface
     val SurfaceElevated: Color
         @Composable @ReadOnlyComposable get() = LocalImmichColorPalette.current.SurfaceElevated
+    val Border: Color
+        @Composable @ReadOnlyComposable get() = LocalImmichColorPalette.current.Border
     val Primary: Color
         @Composable @ReadOnlyComposable get() = LocalImmichColorPalette.current.Primary
     val Secondary: Color

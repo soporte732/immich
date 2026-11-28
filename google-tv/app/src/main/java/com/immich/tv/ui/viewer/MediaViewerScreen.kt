@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,12 +23,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -75,6 +74,7 @@ import coil3.compose.AsyncImage
 import com.immich.tv.domain.model.MediaAsset
 import com.immich.tv.domain.model.MediaType
 import com.immich.tv.ui.theme.ImmichColors
+import com.immich.tv.ui.theme.ImmichTvTheme
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
@@ -133,41 +133,44 @@ fun MediaViewerScreen(
         onClose()
     }
 
-    if (currentAsset.type == MediaType.VIDEO) {
-        VideoPlayerView(
-            asset = currentAsset,
-            indexLabel = "${currentIndex + 1} / ${assets.size}",
-            isLoopEnabled = isLoopEnabled,
-            isShuffleEnabled = isShuffleEnabled,
-            onToggleLoop = {
-                val next = !isLoopEnabled
-                isLoopEnabled = next
-                if (next) isShuffleEnabled = false
-            },
-            onToggleShuffle = {
-                val next = !isShuffleEnabled
-                isShuffleEnabled = next
-                if (next) isLoopEnabled = false
-            },
-            dataSourceFactory = videoDataSourceFactory,
-            hasPrevious = hasPrevious,
-            hasNext = hasNext,
-            onPrevious = ::goPrevious,
-            onNext = ::goNext,
-            onClose = onClose
-        )
-    } else {
-        PhotoViewerView(
-            asset = currentAsset,
-            indexLabel = "${currentIndex + 1} / ${assets.size}",
-            isShuffleEnabled = isShuffleEnabled,
-            imageLoader = imageLoader,
-            hasPrevious = hasPrevious,
-            hasNext = hasNext,
-            onPrevious = ::goPrevious,
-            onNext = ::goNext,
-            onClose = onClose
-        )
+    // El reproductor siempre usa tema oscuro cinematográfico para máximo contraste sobre video/foto
+    ImmichTvTheme(lightMode = false) {
+        if (currentAsset.type == MediaType.VIDEO) {
+            VideoPlayerView(
+                asset = currentAsset,
+                indexLabel = "${currentIndex + 1} / ${assets.size}",
+                isLoopEnabled = isLoopEnabled,
+                isShuffleEnabled = isShuffleEnabled,
+                onToggleLoop = {
+                    val next = !isLoopEnabled
+                    isLoopEnabled = next
+                    if (next) isShuffleEnabled = false
+                },
+                onToggleShuffle = {
+                    val next = !isShuffleEnabled
+                    isShuffleEnabled = next
+                    if (next) isLoopEnabled = false
+                },
+                dataSourceFactory = videoDataSourceFactory,
+                hasPrevious = hasPrevious,
+                hasNext = hasNext,
+                onPrevious = ::goPrevious,
+                onNext = ::goNext,
+                onClose = onClose
+            )
+        } else {
+            PhotoViewerView(
+                asset = currentAsset,
+                indexLabel = "${currentIndex + 1} / ${assets.size}",
+                isShuffleEnabled = isShuffleEnabled,
+                imageLoader = imageLoader,
+                hasPrevious = hasPrevious,
+                hasNext = hasNext,
+                onPrevious = ::goPrevious,
+                onNext = ::goNext,
+                onClose = onClose
+            )
+        }
     }
 }
 
@@ -540,37 +543,53 @@ private fun VideoPlayerView(
                     }
                 }
 
-                // Barra inferior de controles TV
+                // Barra inferior flotante estilo cinema glass
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
-                            )
-                        )
-                        .padding(horizontal = 36.dp, vertical = 28.dp),
+                        .padding(horizontal = 40.dp, vertical = 28.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color(0xD910141E))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 28.dp, vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Barra de progreso simple
+                    // Barra de progreso con tiempos
                     val progress = if (durationMs > 0L) (currentPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Color.White.copy(alpha = 0.25f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Text(
+                            text = formatTimeMs(currentPosMs),
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 12.sp
+                        )
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(progress)
+                                .weight(1f)
                                 .height(6.dp)
-                                .background(ImmichColors.Primary)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color.White.copy(alpha = 0.2f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progress)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(ImmichColors.Primary)
+                            )
+                        }
+                        Text(
+                            text = formatTimeMs(durationMs),
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 12.sp
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -586,15 +605,6 @@ private fun VideoPlayerView(
                             Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior")
                         }
 
-                        OutlinedButton(
-                            onClick = {
-                                controlsTrigger++
-                                exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
-                            }
-                        ) {
-                            Icon(Icons.Default.Replay10, contentDescription = "Retroceder 10s")
-                        }
-
                         Button(
                             onClick = {
                                 controlsTrigger++
@@ -608,16 +618,6 @@ private fun VideoPlayerView(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(if (isPlaying) "Pausar" else "Reproducir")
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                controlsTrigger++
-                                val target = exoPlayer.currentPosition + 10_000L
-                                exoPlayer.seekTo(if (durationMs > 0L) target.coerceAtMost(durationMs) else target)
-                            }
-                        ) {
-                            Icon(Icons.Default.Forward10, contentDescription = "Adelantar 10s")
                         }
 
                         OutlinedButton(

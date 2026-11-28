@@ -2,6 +2,7 @@ package com.immich.tv.ui.accounts
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -33,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,7 +85,11 @@ fun AccountSelectorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ImmichColors.Background)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(ImmichColors.BackgroundAccent, ImmichColors.Background)
+                    )
+                )
                 .padding(horizontal = 56.dp, vertical = 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -130,23 +137,32 @@ fun AccountSelectorScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(ImmichColors.Surface)
+                                    .border(1.dp, ImmichColors.Border, RoundedCornerShape(16.dp))
                                     .padding(20.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(76.dp)
+                                        .size(84.dp)
                                         .clip(CircleShape)
-                                        .background(Color(account.accentColorHex)),
+                                        .background(Color(account.accentColorHex).copy(alpha = 0.18f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = account.displayName.take(1).uppercase(),
-                                        color = Color.White,
-                                        fontSize = 32.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(68.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(account.accentColorHex)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = account.displayName.take(1).uppercase(),
+                                            color = Color.White,
+                                            fontSize = 30.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Row(
