@@ -18,7 +18,8 @@ data class AccountProfile(
     val credential: String,
     val accentColorHex: Long = 0xFF4250AF,
     val pinHash: String? = null,
-    val pinSalt: String? = null
+    val pinSalt: String? = null,
+    val isHidden: Boolean = false
 ) {
     val normalizedBaseUrl: String
         get() = serverUrl.trim().trimEnd('/')

@@ -48,10 +48,14 @@ private fun ImmichTvRoot(container: AppContainer) {
     )
     val defaultVideoLoop by container.accountRepository.defaultVideoLoop.collectAsState()
 
+    val initialVisible = remember { accounts.filterNot { it.isHidden } }
     var currentRoute by remember {
-        mutableStateOf<ScreenRoute>(
-            if (accounts.size == 1 && !accounts.first().hasPin) ScreenRoute.Gallery else ScreenRoute.AccountSelector
-        )
+        if (initialVisible.size == 1 && !initialVisible.first().hasPin) {
+            container.accountRepository.switchAccount(initialVisible.first().id)
+            mutableStateOf<ScreenRoute>(ScreenRoute.Gallery)
+        } else {
+            mutableStateOf<ScreenRoute>(ScreenRoute.AccountSelector)
+        }
     }
 
     val scope = rememberCoroutineScope()
@@ -93,6 +97,9 @@ private fun ImmichTvRoot(container: AppContainer) {
                 },
                 onSetAccountPin = { account, pin ->
                     container.accountRepository.setAccountPin(account.id, pin)
+                },
+                onToggleHidden = { account, hidden ->
+                    container.accountRepository.setAccountHidden(account.id, hidden)
                 }
             )
         }

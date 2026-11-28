@@ -1,5 +1,6 @@
 package com.immich.tv.ui.accounts
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,10 +17,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,9 +60,23 @@ fun AccountSelectorScreen(
     onAddAccount: () -> Unit,
     onDeleteAccount: (AccountProfile) -> Unit,
     onVerifyPin: (AccountProfile, String) -> Boolean,
-    onSetAccountPin: (AccountProfile, String?) -> Unit
+    onSetAccountPin: (AccountProfile, String?) -> Unit,
+    onToggleHidden: (AccountProfile, Boolean) -> Unit
 ) {
     var pinPrompt by remember { mutableStateOf<PinPromptState?>(null) }
+    var showingHidden by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showingHidden) {
+        showingHidden = false
+    }
+
+    val displayedAccounts = remember(accounts, showingHidden) {
+        if (showingHidden) {
+            accounts.filter { it.isHidden }
+        } else {
+            accounts.filterNot { it.isHidden }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -69,14 +88,19 @@ fun AccountSelectorScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "Immich TV",
+                text = if (showingHidden) "Immich TV • Privado" else "Immich TV",
                 color = ImmichColors.Primary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = if (accounts.isEmpty()) "Conecta tu primera cuenta" else "¿Qué cuenta quieres ver?",
+                text = when {
+                    showingHidden && displayedAccounts.isEmpty() -> "No hay cuentas ocultas"
+                    showingHidden -> "Cuentas ocultas"
+                    displayedAccounts.isEmpty() -> "Conecta tu primera cuenta"
+                    else -> "¿Qué cuenta quieres ver?"
+                },
                 color = ImmichColors.TextPrimary,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold
@@ -88,7 +112,7 @@ fun AccountSelectorScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items(accounts, key = { it.id }) { account ->
+                items(displayedAccounts, key = { it.id }) { account ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Card(
                             onClick = {
@@ -99,7 +123,7 @@ fun AccountSelectorScreen(
                                 }
                             },
                             modifier = Modifier
-                                .width(220.dp)
+                                .width(230.dp)
                                 .height(220.dp)
                         ) {
                             Column(
@@ -165,7 +189,7 @@ fun AccountSelectorScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(
                                 onClick = {
                                     pinPrompt = if (account.hasPin) {
@@ -181,7 +205,23 @@ fun AccountSelectorScreen(
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(text = "PIN", fontSize = 12.sp)
+                                Text(text = "PIN", fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onToggleHidden(account, !account.isHidden)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (account.isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (account.isHidden) "Mostrar al inicio" else "Ocultar cuenta",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (account.isHidden) "Mostrar" else "Ocultar",
+                                    fontSize = 11.sp
+                                )
                             }
                             OutlinedButton(onClick = { onDeleteAccount(account) }) {
                                 Icon(
@@ -189,8 +229,6 @@ fun AccountSelectorScreen(
                                     contentDescription = "Eliminar cuenta",
                                     modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(text = "Eliminar", fontSize = 12.sp)
                             }
                         }
                     }
@@ -200,7 +238,7 @@ fun AccountSelectorScreen(
                     Card(
                         onClick = onAddAccount,
                         modifier = Modifier
-                            .width(220.dp)
+                            .width(230.dp)
                             .height(220.dp)
                     ) {
                         Column(
@@ -240,6 +278,34 @@ fun AccountSelectorScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Botón discreto en la parte baja: icono de Info para acceder a cuentas ocultas, o Volver
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(horizontal = 36.dp, vertical = 24.dp)
+        ) {
+            if (!showingHidden) {
+                OutlinedButton(onClick = { showingHidden = true }) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = "Información",
+                        tint = ImmichColors.TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else {
+                OutlinedButton(onClick = { showingHidden = false }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Volver",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "Volver", fontSize = 13.sp)
                 }
             }
         }

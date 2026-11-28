@@ -43,7 +43,8 @@ class AccountRepository(
         email: String,
         password: String,
         customLabel: String? = null,
-        pin: String? = null
+        pin: String? = null,
+        isHidden: Boolean = false
     ): Result<AccountProfile> = runCatching {
         val cleanPin = pin?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanPin != null && !PinHasher.isValidPinFormat(cleanPin)) {
@@ -66,7 +67,8 @@ class AccountRepository(
             credential = response.accessToken,
             accentColorHex = pickAccentColor(storage.accounts.value.size),
             pinHash = hash,
-            pinSalt = salt
+            pinSalt = salt,
+            isHidden = isHidden
         )
         storage.saveAccount(account)
         account
@@ -76,7 +78,8 @@ class AccountRepository(
         serverUrl: String,
         apiKey: String,
         customLabel: String? = null,
-        pin: String? = null
+        pin: String? = null,
+        isHidden: Boolean = false
     ): Result<AccountProfile> = runCatching {
         val cleanPin = pin?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanPin != null && !PinHasher.isValidPinFormat(cleanPin)) {
@@ -99,10 +102,16 @@ class AccountRepository(
             credential = apiKey.trim(),
             accentColorHex = pickAccentColor(storage.accounts.value.size),
             pinHash = hash,
-            pinSalt = salt
+            pinSalt = salt,
+            isHidden = isHidden
         )
         storage.saveAccount(account)
         account
+    }
+
+    fun setAccountHidden(accountId: String, hidden: Boolean) {
+        val existing = storage.accounts.value.firstOrNull { it.id == accountId } ?: return
+        storage.updateAccount(existing.copy(isHidden = hidden))
     }
 
     fun setAccountPin(accountId: String, pin: String?) {

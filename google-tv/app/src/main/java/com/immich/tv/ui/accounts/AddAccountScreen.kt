@@ -75,6 +75,7 @@ fun AddAccountScreen(
     var password by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
+    var isHidden by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -107,14 +108,16 @@ fun AddAccountScreen(
                             email = payload.email,
                             password = payload.password,
                             customLabel = payload.label,
-                            pin = payload.pin
+                            pin = payload.pin,
+                            isHidden = payload.isHidden
                         )
                     } else {
                         accountRepository.addAccountWithApiKey(
                             serverUrl = payload.serverUrl,
                             apiKey = payload.apiKey,
                             customLabel = payload.label,
-                            pin = payload.pin
+                            pin = payload.pin,
+                            isHidden = payload.isHidden
                         )
                     }
                     withContext(Dispatchers.Main) {
@@ -459,6 +462,28 @@ fun AddAccountScreen(
                     )
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Visibilidad al iniciar",
+                        color = ImmichColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (isHidden) {
+                        Button(onClick = { isHidden = false }) {
+                            Text("Cuenta oculta: SÍ")
+                        }
+                    } else {
+                        OutlinedButton(onClick = { isHidden = true }) {
+                            Text("Cuenta oculta: NO")
+                        }
+                    }
+                }
+
                 if (errorMessage != null) {
                     Text(
                         text = errorMessage ?: "",
@@ -504,7 +529,8 @@ fun AddAccountScreen(
                                         serverUrl = serverUrl,
                                         apiKey = apiKey,
                                         customLabel = label,
-                                        pin = pin
+                                        pin = pin,
+                                        isHidden = isHidden
                                     )
                                 } else {
                                     accountRepository.addAccountWithPassword(
@@ -512,7 +538,8 @@ fun AddAccountScreen(
                                         email = email,
                                         password = password,
                                         customLabel = label,
-                                        pin = pin
+                                        pin = pin,
+                                        isHidden = isHidden
                                     )
                                 }
                                 isLoading = false

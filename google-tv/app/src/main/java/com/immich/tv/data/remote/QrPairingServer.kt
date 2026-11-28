@@ -30,7 +30,8 @@ data class PairingPayload(
     val email: String = "",
     val password: String = "",
     val apiKey: String = "",
-    val pin: String = ""
+    val pin: String = "",
+    val isHidden: Boolean = false
 )
 
 @Serializable
@@ -388,6 +389,11 @@ class QrPairingServer(
     <label for="pin">PIN del perfil en la TV (opcional, 4 dígitos)</label>
     <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Ej. 1234 (déjalo vacío si no quieres PIN)">
 
+    <label style="display:flex;align-items:center;gap:10px;margin-top:14px;cursor:pointer;font-weight:500;">
+      <input id="isHidden" type="checkbox" style="width:18px;height:18px;">
+      <span>Cuenta oculta (no mostrar al iniciar; solo en icono de info)</span>
+    </label>
+
     <button id="submitBtn" class="btn" type="submit">Conectar TV</button>
     <div id="status" class="msg"></div>
   </form>
@@ -429,7 +435,8 @@ class QrPairingServer(
         apiKey: document.getElementById('apiKey').value.trim(),
         email: document.getElementById('email').value.trim(),
         password: document.getElementById('password').value,
-        pin: pinVal
+        pin: pinVal,
+        isHidden: document.getElementById('isHidden').checked
       })
     }).then(function(res) {
       return res.json().then(function(data) { return { ok: res.ok && data.ok, message: data.message }; });
