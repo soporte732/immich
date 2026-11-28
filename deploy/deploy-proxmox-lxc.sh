@@ -40,6 +40,7 @@ pct exec "$CTID" -- bash -euo pipefail -c '
   rm -f /tmp/immich-fork-deploy.tar.gz
   chown -R immich:immich /opt/immich/app/dist /opt/immich/app/www
   [[ -d /opt/immich/geodata ]] && ln -sfn /opt/immich/geodata /build/geodata
+  ln -sfn /opt/immich/app/www /build/www
 '
 
 echo "==> [4/5] Iniciando immich-web.service (ejecuta migraciones automáticamente)..."
