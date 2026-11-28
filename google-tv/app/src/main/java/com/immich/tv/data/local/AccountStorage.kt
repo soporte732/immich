@@ -35,6 +35,9 @@ class AccountStorage(context: Context) {
     )
     val gridSizePreset: StateFlow<GridSizePreset> = _gridSizePreset.asStateFlow()
 
+    private val _lightMode = MutableStateFlow(prefs.getBoolean(KEY_LIGHT_MODE, false))
+    val lightMode: StateFlow<Boolean> = _lightMode.asStateFlow()
+
     private fun createSecurePrefs(context: Context): SharedPreferences {
         return try {
             val masterKey = MasterKey.Builder(context)
@@ -87,29 +90,70 @@ class AccountStorage(context: Context) {
     fun setActiveAccount(accountId: String?) {
         prefs.edit().putString(KEY_ACTIVE_ACCOUNT, accountId).apply()
         _activeAccountId.value = accountId
+        val account = _accounts.value.firstOrNull { it.id == accountId } ?: return
+        applyProfilePreferences(account)
+    }
+
+    private fun applyProfilePreferences(account: AccountProfile) {
+        val grid = GridSizePreset.fromOrdinal(account.gridSizeOrdinal)
+        prefs.edit()
+            .putBoolean(KEY_DEFAULT_VIDEO_LOOP, account.videoLoopEnabled)
+            .putBoolean(KEY_DEFAULT_SHUFFLE, account.shuffleEnabled)
+            .putInt(KEY_GRID_SIZE_PRESET, grid.ordinal)
+            .putBoolean(KEY_LIGHT_MODE, account.lightModeEnabled)
+            .apply()
+        _defaultVideoLoop.value = account.videoLoopEnabled
+        _defaultShuffle.value = account.shuffleEnabled
+        _gridSizePreset.value = grid
+        _lightMode.value = account.lightModeEnabled
+    }
+
+    private fun updateActiveAccountPrefs(transform: (AccountProfile) -> AccountProfile) {
+        val activeId = _activeAccountId.value ?: return
+        val existing = _accounts.value.firstOrNull { it.id == activeId } ?: return
+        updateAccount(transform(existing))
     }
 
     fun setDefaultVideoLoop(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DEFAULT_VIDEO_LOOP, enabled).apply()
+        val nextShuffle = if (enabled) false else _defaultShuffle.value
+        prefs.edit()
+            .putBoolean(KEY_DEFAULT_VIDEO_LOOP, enabled)
+            .putBoolean(KEY_DEFAULT_SHUFFLE, nextShuffle)
+            .apply()
         _defaultVideoLoop.value = enabled
-        if (enabled && _defaultShuffle.value) {
-            prefs.edit().putBoolean(KEY_DEFAULT_SHUFFLE, false).apply()
-            _defaultShuffle.value = false
+        _defaultShuffle.value = nextShuffle
+        updateActiveAccountPrefs {
+            it.copy(videoLoopEnabled = enabled, shuffleEnabled = nextShuffle)
         }
     }
 
     fun setDefaultShuffle(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DEFAULT_SHUFFLE, enabled).apply()
+        val nextLoop = if (enabled) false else _defaultVideoLoop.value
+        prefs.edit()
+            .putBoolean(KEY_DEFAULT_SHUFFLE, enabled)
+            .putBoolean(KEY_DEFAULT_VIDEO_LOOP, nextLoop)
+            .apply()
         _defaultShuffle.value = enabled
-        if (enabled && _defaultVideoLoop.value) {
-            prefs.edit().putBoolean(KEY_DEFAULT_VIDEO_LOOP, false).apply()
-            _defaultVideoLoop.value = false
+        _defaultVideoLoop.value = nextLoop
+        updateActiveAccountPrefs {
+            it.copy(shuffleEnabled = enabled, videoLoopEnabled = nextLoop)
         }
     }
 
     fun setGridSizePreset(preset: GridSizePreset) {
         prefs.edit().putInt(KEY_GRID_SIZE_PRESET, preset.ordinal).apply()
         _gridSizePreset.value = preset
+        updateActiveAccountPrefs {
+            it.copy(gridSizeOrdinal = preset.ordinal)
+        }
+    }
+
+    fun setLightMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LIGHT_MODE, enabled).apply()
+        _lightMode.value = enabled
+        updateActiveAccountPrefs {
+            it.copy(lightModeEnabled = enabled)
+        }
     }
 
     companion object {
@@ -120,5 +164,6 @@ class AccountStorage(context: Context) {
         private const val KEY_DEFAULT_VIDEO_LOOP = "default_video_loop"
         private const val KEY_DEFAULT_SHUFFLE = "default_shuffle"
         private const val KEY_GRID_SIZE_PRESET = "grid_size_preset"
+        private const val KEY_LIGHT_MODE = "light_mode"
     }
 }

@@ -27,6 +27,7 @@ data class UserMeDto(
 @Serializable
 data class SearchMetadataRequest(
     val type: String? = null,
+    val albumIds: List<String>? = null,
     val page: Int = 1,
     val size: Int = 100,
     val order: String = "desc",

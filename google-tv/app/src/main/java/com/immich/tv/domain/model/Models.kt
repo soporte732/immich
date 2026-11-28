@@ -19,7 +19,11 @@ data class AccountProfile(
     val accentColorHex: Long = 0xFF4250AF,
     val pinHash: String? = null,
     val pinSalt: String? = null,
-    val isHidden: Boolean = false
+    val isHidden: Boolean = false,
+    val videoLoopEnabled: Boolean = true,
+    val shuffleEnabled: Boolean = false,
+    val gridSizeOrdinal: Int = GridSizePreset.MEDIUM.ordinal,
+    val lightModeEnabled: Boolean = false
 ) {
     val normalizedBaseUrl: String
         get() = serverUrl.trim().trimEnd('/')

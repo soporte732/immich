@@ -20,6 +20,7 @@ class AccountRepository(
     val defaultVideoLoop: StateFlow<Boolean> = storage.defaultVideoLoop
     val defaultShuffle: StateFlow<Boolean> = storage.defaultShuffle
     val gridSizePreset: StateFlow<GridSizePreset> = storage.gridSizePreset
+    val lightMode: StateFlow<Boolean> = storage.lightMode
 
     val activeAccount: Flow<AccountProfile?> = combine(
         storage.accounts,
@@ -71,7 +72,11 @@ class AccountRepository(
             accentColorHex = pickAccentColor(storage.accounts.value.size),
             pinHash = hash,
             pinSalt = salt,
-            isHidden = isHidden
+            isHidden = isHidden,
+            videoLoopEnabled = storage.defaultVideoLoop.value,
+            shuffleEnabled = storage.defaultShuffle.value,
+            gridSizeOrdinal = storage.gridSizePreset.value.ordinal,
+            lightModeEnabled = storage.lightMode.value
         )
         storage.saveAccount(account)
         account
@@ -106,7 +111,11 @@ class AccountRepository(
             accentColorHex = pickAccentColor(storage.accounts.value.size),
             pinHash = hash,
             pinSalt = salt,
-            isHidden = isHidden
+            isHidden = isHidden,
+            videoLoopEnabled = storage.defaultVideoLoop.value,
+            shuffleEnabled = storage.defaultShuffle.value,
+            gridSizeOrdinal = storage.gridSizePreset.value.ordinal,
+            lightModeEnabled = storage.lightMode.value
         )
         storage.saveAccount(account)
         account
@@ -164,6 +173,10 @@ class AccountRepository(
 
     fun cycleGridSizePreset() {
         storage.setGridSizePreset(storage.gridSizePreset.value.next())
+    }
+
+    fun setLightMode(enabled: Boolean) {
+        storage.setLightMode(enabled)
     }
 
     private fun normalizeServerUrl(raw: String): String {

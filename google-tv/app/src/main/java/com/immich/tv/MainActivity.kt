@@ -34,15 +34,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as ImmichTvApp).container
         setContent {
-            ImmichTvTheme {
-                ImmichTvRoot(container = container)
+            val lightMode by container.accountRepository.lightMode.collectAsState()
+            ImmichTvTheme(lightMode = lightMode) {
+                ImmichTvRoot(container = container, lightMode = lightMode)
             }
         }
     }
 }
 
 @Composable
-private fun ImmichTvRoot(container: AppContainer) {
+private fun ImmichTvRoot(container: AppContainer, lightMode: Boolean) {
     val accounts by container.accountRepository.accounts.collectAsState()
     val activeAccount by container.accountRepository.activeAccount.collectAsState(
         initial = container.accountRepository.getActiveAccountSnapshot()
@@ -127,6 +128,9 @@ private fun ImmichTvRoot(container: AppContainer) {
             if (acc == null) {
                 currentRoute = ScreenRoute.AccountSelector
             } else {
+                BackHandler(enabled = galleryState.selectedAlbum != null) {
+                    galleryController.closeAlbum()
+                }
                 GalleryScreen(
                     account = acc,
                     imageLoader = imageLoader,
@@ -134,6 +138,7 @@ private fun ImmichTvRoot(container: AppContainer) {
                     defaultVideoLoop = defaultVideoLoop,
                     defaultShuffle = defaultShuffle,
                     gridSize = gridSize,
+                    lightMode = lightMode,
                     onSelectTab = galleryController::selectTab,
                     onOpenAlbum = galleryController::openAlbum,
                     onCloseAlbum = galleryController::closeAlbum,
@@ -160,6 +165,9 @@ private fun ImmichTvRoot(container: AppContainer) {
                     },
                     onCycleGridSize = {
                         container.accountRepository.cycleGridSizePreset()
+                    },
+                    onToggleLightMode = {
+                        container.accountRepository.setLightMode(!lightMode)
                     },
                     onSwitchAccount = {
                         currentRoute = ScreenRoute.AccountSelector

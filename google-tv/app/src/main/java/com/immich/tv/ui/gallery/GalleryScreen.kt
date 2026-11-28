@@ -27,7 +27,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoAlbum
@@ -79,6 +81,7 @@ fun GalleryScreen(
     defaultVideoLoop: Boolean,
     defaultShuffle: Boolean,
     gridSize: GridSizePreset,
+    lightMode: Boolean,
     onSelectTab: (GalleryTab) -> Unit,
     onOpenAlbum: (AlbumItem) -> Unit,
     onCloseAlbum: () -> Unit,
@@ -89,6 +92,7 @@ fun GalleryScreen(
     onToggleDefaultLoop: () -> Unit,
     onToggleDefaultShuffle: () -> Unit,
     onCycleGridSize: () -> Unit,
+    onToggleLightMode: () -> Unit,
     onSwitchAccount: () -> Unit
 ) {
     var sidebarExpanded by remember { mutableStateOf(false) }
@@ -217,6 +221,14 @@ fun GalleryScreen(
                 iconTint = if (defaultVideoLoop) ImmichColors.Success else ImmichColors.TextSecondary,
                 expanded = sidebarExpanded,
                 onClick = onToggleDefaultLoop
+            )
+
+            SidebarActionButton(
+                title = if (lightMode) "Tema: Día" else "Tema: Noche",
+                icon = if (lightMode) Icons.Default.LightMode else Icons.Default.DarkMode,
+                iconTint = if (lightMode) ImmichColors.Primary else ImmichColors.TextSecondary,
+                expanded = sidebarExpanded,
+                onClick = onToggleLightMode
             )
 
             SidebarActionButton(

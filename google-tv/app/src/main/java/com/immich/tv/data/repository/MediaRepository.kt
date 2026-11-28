@@ -56,9 +56,30 @@ class MediaRepository(
         }
     }
 
-    suspend fun getAlbumAssets(account: AccountProfile, albumId: String): Result<List<MediaAsset>> = runCatching {
+    suspend fun getAlbumAssetsPage(
+        account: AccountProfile,
+        albumId: String,
+        page: Int = 1,
+        pageSize: Int = 100
+    ): Result<MediaPage> = runCatching {
         val api = clientFactory.createApi(account.normalizedBaseUrl, account)
-        api.getAlbumDetail(albumId).assets.map { it.toDomain(account.normalizedBaseUrl) }
+        val response = api.searchMetadata(
+            SearchMetadataRequest(
+                albumIds = listOf(albumId),
+                page = page,
+                size = pageSize,
+                order = "desc"
+            )
+        )
+        val mapped = response.assets.items.map { it.toDomain(account.normalizedBaseUrl) }
+        val next = response.assets.nextPage?.toIntOrNull()
+        if (mapped.isNotEmpty() || page > 1) {
+            MediaPage(items = mapped, nextPage = next)
+        } else {
+            // Fallback for older Immich servers that return assets inline on GET /api/albums/{id}
+            val legacy = runCatching { api.getAlbumDetail(albumId).assets }.getOrDefault(emptyList())
+            MediaPage(items = legacy.map { it.toDomain(account.normalizedBaseUrl) }, nextPage = null)
+        }
     }
 
     private fun AssetDto.toDomain(baseUrl: String): MediaAsset {

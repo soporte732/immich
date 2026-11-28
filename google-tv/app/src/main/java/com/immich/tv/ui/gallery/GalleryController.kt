@@ -62,11 +62,11 @@ class GalleryController(
 
     fun openAlbum(album: AlbumItem) {
         val account = currentAccount ?: return
-        _state.update { it.copy(selectedAlbum = album, isLoading = true, error = null, assets = emptyList()) }
+        _state.update { it.copy(selectedAlbum = album, isLoading = true, error = null, assets = emptyList(), nextPage = null) }
         scope.launch {
-            mediaRepository.getAlbumAssets(account, album.id)
-                .onSuccess { list ->
-                    _state.update { it.copy(assets = list, isLoading = false, nextPage = null) }
+            mediaRepository.getAlbumAssetsPage(account, album.id, page = 1)
+                .onSuccess { page ->
+                    _state.update { it.copy(assets = page.items, nextPage = page.nextPage, isLoading = false) }
                 }
                 .onFailure { err ->
                     _state.update { it.copy(isLoading = false, error = err.localizedMessage ?: "Error al cargar álbum") }
@@ -91,16 +91,23 @@ class GalleryController(
         val account = currentAccount ?: return
         val current = _state.value
         val next = current.nextPage ?: return
-        if (current.isLoading || current.isLoadingMore || current.selectedTab == GalleryTab.ALBUMS) return
+        if (current.isLoading || current.isLoadingMore) return
+        if (current.selectedTab == GalleryTab.ALBUMS && current.selectedAlbum == null) return
 
         _state.update { it.copy(isLoadingMore = true) }
         scope.launch {
-            val filter = when (current.selectedTab) {
-                GalleryTab.PHOTOS -> MediaType.IMAGE
-                GalleryTab.VIDEOS -> MediaType.VIDEO
-                else -> null
+            val album = current.selectedAlbum
+            val result = if (album != null) {
+                mediaRepository.getAlbumAssetsPage(account, album.id, page = next)
+            } else {
+                val filter = when (current.selectedTab) {
+                    GalleryTab.PHOTOS -> MediaType.IMAGE
+                    GalleryTab.VIDEOS -> MediaType.VIDEO
+                    else -> null
+                }
+                mediaRepository.getMediaPage(account, filterType = filter, page = next)
             }
-            mediaRepository.getMediaPage(account, filterType = filter, page = next)
+            result
                 .onSuccess { page ->
                     _state.update {
                         it.copy(
