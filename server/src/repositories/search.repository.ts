@@ -94,6 +94,7 @@ export interface SearchTagOptions {
 
 export interface SearchAlbumOptions {
   albumIds?: string[];
+  sharedAlbumIds?: string[];
 }
 
 export interface SearchOrderOptions {

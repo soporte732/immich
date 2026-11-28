@@ -83,6 +83,7 @@ interface AssetBuilderOptions {
   isTrashed?: boolean;
   isDuplicate?: boolean;
   albumId?: string;
+  sharedAlbumIds?: string[];
   tagId?: string;
   personId?: string;
   userIds?: string[];
@@ -778,7 +779,22 @@ export class AssetRepository {
               )
               .where((eb) => eb.or([eb('asset.stackId', 'is', null), eb(eb.table('stack'), 'is not', null)])),
           )
-          .$if(!!options.userIds, (qb) => qb.where('asset.ownerId', '=', anyUuid(options.userIds!)))
+          .$if(!!options.userIds, (qb) =>
+            options.sharedAlbumIds && options.sharedAlbumIds.length > 0
+              ? qb.where((eb) =>
+                  eb.or([
+                    eb('asset.ownerId', '=', anyUuid(options.userIds!)),
+                    eb.exists(
+                      eb
+                        .selectFrom('album_asset')
+                        .select(sql.lit(1).as('one'))
+                        .whereRef('album_asset.assetId', '=', 'asset.id')
+                        .where('album_asset.albumId', '=', anyUuid(options.sharedAlbumIds!)),
+                    ),
+                  ]),
+                )
+              : qb.where('asset.ownerId', '=', anyUuid(options.userIds!)),
+          )
           .$if(options.isFavorite !== undefined, (qb) => qb.where('asset.isFavorite', '=', options.isFavorite!))
           .$if(!!options.assetType, (qb) => qb.where('asset.type', '=', options.assetType!))
           .$if(options.isDuplicate !== undefined, (qb) =>
@@ -864,7 +880,22 @@ export class AssetRepository {
             ),
           )
           .$if(!!options.personId, (qb) => hasPeople(qb, [options.personId!]))
-          .$if(!!options.userIds, (qb) => qb.where('asset.ownerId', '=', anyUuid(options.userIds!)))
+          .$if(!!options.userIds, (qb) =>
+            options.sharedAlbumIds && options.sharedAlbumIds.length > 0
+              ? qb.where((eb) =>
+                  eb.or([
+                    eb('asset.ownerId', '=', anyUuid(options.userIds!)),
+                    eb.exists(
+                      eb
+                        .selectFrom('album_asset')
+                        .select(sql.lit(1).as('one'))
+                        .whereRef('album_asset.assetId', '=', 'asset.id')
+                        .where('album_asset.albumId', '=', anyUuid(options.sharedAlbumIds!)),
+                    ),
+                  ]),
+                )
+              : qb.where('asset.ownerId', '=', anyUuid(options.userIds!)),
+          )
           .$if(options.isFavorite !== undefined, (qb) => qb.where('asset.isFavorite', '=', options.isFavorite!))
           .$if(!!options.withStacked, (qb) =>
             qb

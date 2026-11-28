@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators';
 import {
   AddUsersDto,
@@ -7,6 +7,7 @@ import {
   AlbumsAddAssetsDto,
   AlbumsAddAssetsResponseDto,
   AlbumStatisticsResponseDto,
+  AlbumTimelineVisibilityDto,
   CreateAlbumDto,
   GetAlbumsDto,
   UpdateAlbumDto,
@@ -196,5 +197,26 @@ export class AlbumController {
     @Param('userId', new ParseMeUUIDPipe({ version: '4' })) userId: string,
   ): Promise<void> {
     return this.service.removeUser(auth, id, userId);
+  }
+
+  @Get(':id/timeline-visibility')
+  @Authenticated({ permission: Permission.AlbumRead })
+  @ApiExcludeEndpoint()
+  getAlbumTimelineVisibility(
+    @Auth() auth: AuthDto,
+    @Param() { id }: UUIDParamDto,
+  ): Promise<AlbumTimelineVisibilityDto> {
+    return this.service.getTimelineVisibility(auth, id);
+  }
+
+  @Put(':id/timeline-visibility')
+  @Authenticated({ permission: Permission.AlbumRead })
+  @ApiExcludeEndpoint()
+  setAlbumTimelineVisibility(
+    @Auth() auth: AuthDto,
+    @Param() { id }: UUIDParamDto,
+    @Body() dto: AlbumTimelineVisibilityDto,
+  ): Promise<AlbumTimelineVisibilityDto> {
+    return this.service.setTimelineVisibility(auth, id, dto.showInTimeline);
   }
 }

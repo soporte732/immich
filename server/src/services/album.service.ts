@@ -338,6 +338,26 @@ export class AlbumService extends BaseService {
     await this.albumUserRepository.update({ albumId: id, userId }, { role: dto.role });
   }
 
+  async getTimelineVisibility(auth: AuthDto, id: string): Promise<{ showInTimeline: boolean }> {
+    await this.requireAccess({ auth, permission: Permission.AlbumRead, ids: [id] });
+    const membership = await this.albumUserRepository.getMembership({ albumId: id, userId: auth.user.id });
+    return { showInTimeline: Boolean(membership?.showInTimeline) };
+  }
+
+  async setTimelineVisibility(
+    auth: AuthDto,
+    id: string,
+    showInTimeline: boolean,
+  ): Promise<{ showInTimeline: boolean }> {
+    await this.requireAccess({ auth, permission: Permission.AlbumRead, ids: [id] });
+    const membership = await this.albumUserRepository.getMembership({ albumId: id, userId: auth.user.id });
+    if (!membership || membership.role === AlbumUserRole.Owner) {
+      throw new BadRequestException('Esta opción solo aplica a álbumes compartidos contigo.');
+    }
+    await this.albumUserRepository.update({ albumId: id, userId: auth.user.id }, { showInTimeline });
+    return { showInTimeline };
+  }
+
   private async findOrFail(id: string, authUserId: string, options: AlbumInfoOptions) {
     const album = await this.albumRepository.getById(id, options, authUserId);
     if (!album) {

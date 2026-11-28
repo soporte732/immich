@@ -74,11 +74,24 @@ export class SearchService extends BaseService {
     }
 
     let userIds: string[] | undefined;
+    let sharedAlbumIds: string[] | undefined;
 
     if (dto.albumIds && dto.albumIds.length > 0) {
       await this.requireAccess({ auth, ids: dto.albumIds, permission: Permission.AlbumRead });
     } else {
       userIds = await this.getUserIdsToSearch(auth, dto.visibility);
+      const includeSharedAlbums =
+        dto.visibility !== AssetVisibility.Locked &&
+        dto.visibility !== AssetVisibility.Archive &&
+        !dto.trashedAfter &&
+        !dto.trashedBefore &&
+        dto.isFavorite === undefined;
+      if (includeSharedAlbums) {
+        const ids = await this.albumUserRepository.getSharedTimelineAlbumIds(auth.user.id);
+        if (ids.length > 0) {
+          sharedAlbumIds = ids;
+        }
+      }
     }
 
     const page = dto.page ?? 1;
@@ -90,6 +103,7 @@ export class SearchService extends BaseService {
         checksum,
         visibility: dto.visibility ?? (auth.session?.hasElevatedPermission ? undefined : 'not-locked'),
         userIds,
+        sharedAlbumIds,
         orderDirection: dto.order ?? AssetOrder.Desc,
       },
     );

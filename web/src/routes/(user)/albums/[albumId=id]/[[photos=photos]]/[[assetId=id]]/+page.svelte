@@ -89,6 +89,57 @@
   let viewMode: AlbumPageViewMode = $state(AlbumPageViewMode.VIEW);
   let timelineManager = $state<TimelineManager>() as TimelineManager;
   let showAlbumUsers = $derived(timelineManager?.showAssetOwners ?? false);
+  let showInMainFeed = $state(false);
+  let loadingMainFeedToggle = $state(false);
+
+  $effect(() => {
+    const albumId = data.album.id;
+    const owned = data.album.albumUsers.some(
+      ({ role, user }) => role === AlbumUserRole.Owner && user.id === authManager.user?.id,
+    );
+    if (owned || !authManager.user) {
+      showInMainFeed = false;
+      return;
+    }
+    fetch(`/api/albums/${albumId}/timeline-visibility`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (body && typeof body.showInTimeline === 'boolean') {
+          showInMainFeed = body.showInTimeline;
+        }
+      })
+      .catch(() => {
+        // ignore
+      });
+  });
+
+  const handleToggleShowInMainFeed = async () => {
+    if (loadingMainFeedToggle) return;
+    loadingMainFeedToggle = true;
+    const nextValue = !showInMainFeed;
+    try {
+      const res = await fetch(`/api/albums/${data.album.id}/timeline-visibility`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ showInTimeline: nextValue }),
+      });
+      if (!res.ok) {
+        throw new Error(`Error ${res.status}`);
+      }
+      const body = await res.json();
+      showInMainFeed = Boolean(body.showInTimeline);
+      toastManager.primary(
+        showInMainFeed
+          ? 'Álbum agregado a tu feed principal'
+          : 'Álbum quitado de tu feed principal',
+      );
+    } catch (error) {
+      handleError(error, 'No se pudo actualizar la visibilidad en tu feed principal');
+    } finally {
+      loadingMainFeedToggle = false;
+    }
+  };
 
   const timelineMultiSelectManager = new AssetMultiSelectManager();
 
@@ -407,6 +458,17 @@
 
                   {#if isOwned}
                     <ActionButton action={Share} />
+                  {:else if authManager.user}
+                    <button
+                      type="button"
+                      disabled={loadingMainFeedToggle}
+                      onclick={handleToggleShowInMainFeed}
+                      class="ms-2 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-50 {showInMainFeed
+                        ? 'bg-immich-primary text-white hover:opacity-90'
+                        : 'border border-gray-500/40 bg-gray-500/10 hover:border-immich-primary'}"
+                    >
+                      {showInMainFeed ? '✓ En mi feed principal' : '+ Agregar a mi feed principal'}
+                    </button>
                   {/if}
                 </div>
               {/if}

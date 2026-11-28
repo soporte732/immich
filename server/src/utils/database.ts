@@ -434,7 +434,22 @@ export function searchAssetBuilder(kysely: Kysely<DB>, options: AssetSearchBuild
     .$if(!!options.checksum, (qb) => qb.where('asset.checksum', '=', options.checksum!))
     .$if(!!options.id, (qb) => qb.where('asset.id', '=', asUuid(options.id!)))
     .$if(!!options.libraryId, (qb) => qb.where('asset.libraryId', '=', asUuid(options.libraryId!)))
-    .$if(!!options.userIds, (qb) => qb.where('asset.ownerId', '=', anyUuid(options.userIds!)))
+    .$if(!!options.userIds, (qb) =>
+      options.sharedAlbumIds && options.sharedAlbumIds.length > 0
+        ? qb.where((eb) =>
+            eb.or([
+              eb('asset.ownerId', '=', anyUuid(options.userIds!)),
+              eb.exists(
+                eb
+                  .selectFrom('album_asset')
+                  .select(sql.lit(1).as('one'))
+                  .whereRef('album_asset.assetId', '=', 'asset.id')
+                  .where('album_asset.albumId', '=', anyUuid(options.sharedAlbumIds!)),
+              ),
+            ]),
+          )
+        : qb.where('asset.ownerId', '=', anyUuid(options.userIds!)),
+    )
     .$if(!!options.encodedVideoPath, (qb) =>
       qb
         .innerJoin('asset_file', (join) =>

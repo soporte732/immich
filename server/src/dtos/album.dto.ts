@@ -166,6 +166,14 @@ export type MapAlbumDto = {
   order: AssetOrder;
 };
 
+export const AlbumTimelineVisibilitySchema = z
+  .object({
+    showInTimeline: z.boolean().describe('Show shared album assets in the user main timeline'),
+  })
+  .meta({ id: 'AlbumTimelineVisibilityDto' });
+
+export class AlbumTimelineVisibilityDto extends createZodDto(AlbumTimelineVisibilitySchema) {}
+
 export const mapAlbum = (entity: MaybeDehydrated<MapAlbumDto>): AlbumResponseDto => {
   const albumUsers: AlbumUserResponseDto[] = [];
 

@@ -28,6 +28,7 @@ export class TimelineService extends BaseService {
   private async buildTimeBucketOptions(auth: AuthDto, dto: TimeBucketDto): Promise<TimeBucketOptions> {
     const { userId, ...options } = dto;
     let userIds: string[] | undefined = undefined;
+    let sharedAlbumIds: string[] | undefined = undefined;
 
     if (userId) {
       userIds = [userId];
@@ -39,9 +40,24 @@ export class TimelineService extends BaseService {
         });
         userIds.push(...partnerIds);
       }
+
+      const isOwnMainTimeline =
+        userId === auth.user.id &&
+        !dto.albumId &&
+        !dto.isTrashed &&
+        dto.visibility !== AssetVisibility.Locked &&
+        dto.visibility !== AssetVisibility.Archive &&
+        dto.isFavorite === undefined;
+
+      if (isOwnMainTimeline) {
+        const ids = await this.albumUserRepository.getSharedTimelineAlbumIds(auth.user.id);
+        if (ids.length > 0) {
+          sharedAlbumIds = ids;
+        }
+      }
     }
 
-    return { ...options, userIds };
+    return { ...options, userIds, sharedAlbumIds };
   }
 
   private async timeBucketChecks(auth: AuthDto, dto: TimeBucketDto) {

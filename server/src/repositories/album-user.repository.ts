@@ -38,4 +38,27 @@ export class AlbumUserRepository {
   async delete({ userId, albumId }: AlbumPermissionId): Promise<void> {
     await this.db.deleteFrom('album_user').where('userId', '=', userId).where('albumId', '=', albumId).execute();
   }
+
+  getMembership({ userId, albumId }: AlbumPermissionId) {
+    return this.db
+      .selectFrom('album_user')
+      .select(['albumId', 'userId', 'role', 'showInTimeline'])
+      .where('userId', '=', userId)
+      .where('albumId', '=', albumId)
+      .executeTakeFirst();
+  }
+
+  async getSharedTimelineAlbumIds(userId: string): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('album_user')
+      .innerJoin('album', 'album.id', 'album_user.albumId')
+      .select('album_user.albumId')
+      .where('album_user.userId', '=', userId)
+      .where('album_user.role', '!=', AlbumUserRole.Owner)
+      .where('album_user.showInTimeline', '=', true)
+      .where('album.deletedAt', 'is', null)
+      .execute();
+
+    return rows.map((row) => row.albumId);
+  }
 }
