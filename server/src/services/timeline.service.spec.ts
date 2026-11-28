@@ -10,6 +10,7 @@ describe(TimelineService.name, () => {
 
   beforeEach(() => {
     ({ sut, mocks } = newTestService(TimelineService));
+    mocks.albumUser.getSharedTimelineAlbumIds.mockResolvedValue([]);
   });
 
   describe('getTimeBuckets', () => {

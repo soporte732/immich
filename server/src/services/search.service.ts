@@ -103,7 +103,7 @@ export class SearchService extends BaseService {
         checksum,
         visibility: dto.visibility ?? (auth.session?.hasElevatedPermission ? undefined : 'not-locked'),
         userIds,
-        sharedAlbumIds,
+        ...(sharedAlbumIds ? { sharedAlbumIds } : {}),
         orderDirection: dto.order ?? AssetOrder.Desc,
       },
     );

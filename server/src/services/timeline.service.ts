@@ -57,7 +57,7 @@ export class TimelineService extends BaseService {
       }
     }
 
-    return { ...options, userIds, sharedAlbumIds };
+    return sharedAlbumIds ? { ...options, userIds, sharedAlbumIds } : { ...options, userIds };
   }
 
   private async timeBucketChecks(auth: AuthDto, dto: TimeBucketDto) {

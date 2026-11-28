@@ -18,6 +18,7 @@ describe(SearchService.name, () => {
   beforeEach(() => {
     ({ sut, mocks } = newTestService(SearchService));
     mocks.partner.getAll.mockResolvedValue([]);
+    mocks.albumUser.getSharedTimelineAlbumIds.mockResolvedValue([]);
   });
 
   it('should work', () => {
