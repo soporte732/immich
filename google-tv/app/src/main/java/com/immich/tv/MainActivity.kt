@@ -2,6 +2,7 @@ package com.immich.tv
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -97,6 +98,9 @@ private fun ImmichTvRoot(container: AppContainer) {
         }
 
         ScreenRoute.AddAccount -> {
+            BackHandler {
+                currentRoute = ScreenRoute.AccountSelector
+            }
             AddAccountScreen(
                 accountRepository = container.accountRepository,
                 onAccountAdded = {

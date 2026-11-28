@@ -1,6 +1,7 @@
 package com.immich.tv.ui.viewer
 
 import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -94,6 +95,10 @@ fun MediaViewerScreen(
 
     val hasPrevious = currentIndex > 0
     val hasNext = currentIndex < assets.lastIndex
+
+    BackHandler {
+        onClose()
+    }
 
     if (currentAsset.type == MediaType.VIDEO) {
         VideoPlayerView(
@@ -253,6 +258,7 @@ private fun VideoPlayerView(
     var currentPosMs by remember(asset.id) { mutableLongStateOf(0L) }
     var durationMs by remember(asset.id) { mutableLongStateOf(0L) }
 
+    val containerFocus = remember { FocusRequester() }
     val playButtonFocus = remember { FocusRequester() }
 
     val exoPlayer = remember(context, dataSourceFactory) {
@@ -308,9 +314,17 @@ private fun VideoPlayerView(
         }
     }
 
-    LaunchedEffect(showControls, controlsTrigger) {
+    LaunchedEffect(showControls) {
+        delay(80)
         if (showControls) {
             runCatching { playButtonFocus.requestFocus() }
+        } else {
+            runCatching { containerFocus.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(showControls, controlsTrigger) {
+        if (showControls) {
             delay(5000)
             showControls = false
         }
@@ -320,31 +334,50 @@ private fun VideoPlayerView(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .focusRequester(containerFocus)
+            .focusable()
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
                     val code = keyEvent.nativeKeyEvent.keyCode
                     if (code == KeyEvent.KEYCODE_BACK) {
-                        if (showControls) {
-                            showControls = false
-                        } else {
-                            onClose()
-                        }
+                        onClose()
                         return@onPreviewKeyEvent true
                     }
-                    if (!showControls && (
-                            code == KeyEvent.KEYCODE_DPAD_CENTER ||
-                                code == KeyEvent.KEYCODE_ENTER ||
-                                code == KeyEvent.KEYCODE_DPAD_UP ||
-                                code == KeyEvent.KEYCODE_DPAD_DOWN ||
-                                code == KeyEvent.KEYCODE_DPAD_LEFT ||
-                                code == KeyEvent.KEYCODE_DPAD_RIGHT
-                            )
-                    ) {
+                    if (code == KeyEvent.KEYCODE_MEDIA_NEXT) {
+                        if (hasNext) onNext()
+                        return@onPreviewKeyEvent true
+                    }
+                    if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+                        if (hasPrevious) onPrevious()
+                        return@onPreviewKeyEvent true
+                    }
+                    if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                         showControls = true
                         controlsTrigger++
                         return@onPreviewKeyEvent true
                     }
-                    if (showControls) {
+                    if (!showControls) {
+                        when (code) {
+                            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                if (hasPrevious) onPrevious()
+                                return@onPreviewKeyEvent true
+                            }
+                            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                if (hasNext) onNext()
+                                return@onPreviewKeyEvent true
+                            }
+                            KeyEvent.KEYCODE_DPAD_CENTER,
+                            KeyEvent.KEYCODE_ENTER,
+                            KeyEvent.KEYCODE_DPAD_UP,
+                            KeyEvent.KEYCODE_DPAD_DOWN,
+                            KeyEvent.KEYCODE_MENU -> {
+                                showControls = true
+                                controlsTrigger++
+                                return@onPreviewKeyEvent true
+                            }
+                        }
+                    } else {
                         controlsTrigger++
                     }
                 }
@@ -357,6 +390,8 @@ private fun VideoPlayerView(
                     player = exoPlayer
                     useController = false
                     keepScreenOn = true
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                 }
             },
             update = { view ->
