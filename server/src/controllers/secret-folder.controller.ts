@@ -12,7 +12,7 @@ import {
 } from 'src/dtos/secret-folder.dto';
 import { Auth, Authenticated } from 'src/middleware/auth.guard';
 import { SecretFolderService } from 'src/services/secret-folder.service';
-import { UUIDParamDto } from 'src/validation';
+import { UUIDv7ParamDto } from 'src/validation';
 
 const SECRET_FOLDER_TOKEN_HEADER = 'x-secret-folder-token';
 
@@ -37,7 +37,7 @@ export class SecretFolderController {
   @Authenticated()
   updateSecretFolder(
     @Auth() auth: AuthDto,
-    @Param() { id }: UUIDParamDto,
+    @Param() { id }: UUIDv7ParamDto,
     @Body() dto: SecretFolderUpdateDto,
   ): Promise<SecretFolderResponseDto> {
     return this.service.update(auth, id, dto);
@@ -48,7 +48,7 @@ export class SecretFolderController {
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteSecretFolder(
     @Auth() auth: AuthDto,
-    @Param() { id }: UUIDParamDto,
+    @Param() { id }: UUIDv7ParamDto,
     @Headers(SECRET_FOLDER_TOKEN_HEADER) token?: string,
   ): Promise<void> {
     return this.service.remove(auth, id, token);
@@ -59,7 +59,7 @@ export class SecretFolderController {
   @HttpCode(HttpStatus.OK)
   unlockSecretFolder(
     @Auth() auth: AuthDto,
-    @Param() { id }: UUIDParamDto,
+    @Param() { id }: UUIDv7ParamDto,
     @Body() dto: SecretFolderUnlockDto,
   ): Promise<SecretFolderUnlockResponseDto> {
     return this.service.unlock(auth, id, dto);
@@ -69,7 +69,7 @@ export class SecretFolderController {
   @Authenticated()
   getSecretFolderAssets(
     @Auth() auth: AuthDto,
-    @Param() { id }: UUIDParamDto,
+    @Param() { id }: UUIDv7ParamDto,
     @Headers(SECRET_FOLDER_TOKEN_HEADER) token?: string,
   ): Promise<SecretFolderAssetItemDto[]> {
     return this.service.getAssets(auth, id, token);
@@ -80,7 +80,7 @@ export class SecretFolderController {
   @HttpCode(HttpStatus.OK)
   addAssetsToSecretFolder(
     @Auth() auth: AuthDto,
-    @Param() { id }: UUIDParamDto,
+    @Param() { id }: UUIDv7ParamDto,
     @Body() dto: SecretFolderAssetsDto,
     @Headers(SECRET_FOLDER_TOKEN_HEADER) token?: string,
   ): Promise<{ count: number }> {
@@ -92,7 +92,7 @@ export class SecretFolderController {
   @HttpCode(HttpStatus.OK)
   removeAssetsFromSecretFolder(
     @Auth() auth: AuthDto,
-    @Param() { id }: UUIDParamDto,
+    @Param() { id }: UUIDv7ParamDto,
     @Body() dto: SecretFolderAssetsDto,
     @Headers(SECRET_FOLDER_TOKEN_HEADER) token?: string,
   ): Promise<{ count: number }> {
