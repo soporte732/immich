@@ -58,11 +58,15 @@ fun AddAccountScreen(
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ImmichColors.Primary,
-        unfocusedBorderColor = ImmichColors.TextSecondary.copy(alpha = 0.4f),
+        unfocusedBorderColor = ImmichColors.TextSecondary.copy(alpha = 0.5f),
+        focusedContainerColor = ImmichColors.SurfaceElevated,
+        unfocusedContainerColor = ImmichColors.Surface,
         focusedTextColor = ImmichColors.TextPrimary,
         unfocusedTextColor = ImmichColors.TextPrimary,
         focusedLabelColor = ImmichColors.Primary,
         unfocusedLabelColor = ImmichColors.TextSecondary,
+        focusedPlaceholderColor = ImmichColors.TextSecondary.copy(alpha = 0.7f),
+        unfocusedPlaceholderColor = ImmichColors.TextSecondary.copy(alpha = 0.7f),
         cursorColor = ImmichColors.Primary
     )
 
@@ -96,55 +100,120 @@ fun AddAccountScreen(
 
         Column(
             modifier = Modifier.width(560.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            OutlinedTextField(
-                value = serverUrl,
-                onValueChange = { serverUrl = it },
-                label = { Text("URL del servidor (ej. http://192.168.1.50:2283)") },
-                singleLine = true,
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "URL del servidor",
+                    color = ImmichColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                OutlinedTextField(
+                    value = serverUrl,
+                    onValueChange = { serverUrl = it },
+                    placeholder = {
+                        Text(
+                            text = "ej. http://192.168.1.50:2283",
+                            color = ImmichColors.TextSecondary
+                        )
+                    },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
-            OutlinedTextField(
-                value = label,
-                onValueChange = { label = it },
-                label = { Text("Nombre del perfil (opcional, ej. Casa / Personal)") },
-                singleLine = true,
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Nombre del perfil (opcional)",
+                    color = ImmichColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    placeholder = {
+                        Text(
+                            text = "ej. Casa / Personal",
+                            color = ImmichColors.TextSecondary
+                        )
+                    },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             if (!useApiKey) {
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Contraseña") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Correo electrónico (Email)",
+                        color = ImmichColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        placeholder = {
+                            Text(
+                                text = "tu@correo.com",
+                                color = ImmichColors.TextSecondary
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Contraseña",
+                        color = ImmichColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        placeholder = {
+                            Text(
+                                text = "••••••••",
+                                color = ImmichColors.TextSecondary
+                            )
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             } else {
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = { Text("Immich API Key") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Immich API Key",
+                        color = ImmichColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    OutlinedTextField(
+                        value = apiKey,
+                        onValueChange = { apiKey = it },
+                        placeholder = {
+                            Text(
+                                text = "Pega tu API Key de Immich",
+                                color = ImmichColors.TextSecondary
+                            )
+                        },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             if (errorMessage != null) {
