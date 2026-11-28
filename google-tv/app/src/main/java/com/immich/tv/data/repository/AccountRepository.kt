@@ -1,6 +1,7 @@
 package com.immich.tv.data.repository
 
 import com.immich.tv.data.local.AccountStorage
+import com.immich.tv.data.local.PinHasher
 import com.immich.tv.data.remote.ImmichClientFactory
 import com.immich.tv.data.remote.dto.LoginRequest
 import com.immich.tv.domain.model.AccountProfile
@@ -30,15 +31,30 @@ class AccountRepository(
             ?: storage.accounts.value.firstOrNull()
     }
 
+    fun getKnownServerUrls(): List<String> {
+        return storage.accounts.value
+            .map { it.normalizedBaseUrl }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
     suspend fun addAccountWithPassword(
         serverUrl: String,
         email: String,
         password: String,
-        customLabel: String? = null
+        customLabel: String? = null,
+        pin: String? = null
     ): Result<AccountProfile> = runCatching {
+        val cleanPin = pin?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanPin != null && !PinHasher.isValidPinFormat(cleanPin)) {
+            error("El PIN debe ser de 4 dígitos numéricos.")
+        }
         val normalizedUrl = normalizeServerUrl(serverUrl)
         val api = clientFactory.createApi(normalizedUrl)
         val response = api.login(LoginRequest(email = email.trim(), password = password))
+        val salt = cleanPin?.let { PinHasher.generateSalt() }
+        val hash = if (cleanPin != null && salt != null) PinHasher.hashPin(cleanPin, salt) else null
+
         val account = AccountProfile(
             id = UUID.randomUUID().toString(),
             displayName = customLabel?.takeIf { it.isNotBlank() }
@@ -48,7 +64,9 @@ class AccountRepository(
             serverUrl = normalizedUrl,
             authType = AuthType.ACCESS_TOKEN,
             credential = response.accessToken,
-            accentColorHex = pickAccentColor(storage.accounts.value.size)
+            accentColorHex = pickAccentColor(storage.accounts.value.size),
+            pinHash = hash,
+            pinSalt = salt
         )
         storage.saveAccount(account)
         account
@@ -57,11 +75,19 @@ class AccountRepository(
     suspend fun addAccountWithApiKey(
         serverUrl: String,
         apiKey: String,
-        customLabel: String? = null
+        customLabel: String? = null,
+        pin: String? = null
     ): Result<AccountProfile> = runCatching {
+        val cleanPin = pin?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanPin != null && !PinHasher.isValidPinFormat(cleanPin)) {
+            error("El PIN debe ser de 4 dígitos numéricos.")
+        }
         val normalizedUrl = normalizeServerUrl(serverUrl)
         val api = clientFactory.createApi(normalizedUrl)
         val me = api.getMeWithApiKey(apiKey.trim())
+        val salt = cleanPin?.let { PinHasher.generateSalt() }
+        val hash = if (cleanPin != null && salt != null) PinHasher.hashPin(cleanPin, salt) else null
+
         val account = AccountProfile(
             id = UUID.randomUUID().toString(),
             displayName = customLabel?.takeIf { it.isNotBlank() }
@@ -71,14 +97,45 @@ class AccountRepository(
             serverUrl = normalizedUrl,
             authType = AuthType.API_KEY,
             credential = apiKey.trim(),
-            accentColorHex = pickAccentColor(storage.accounts.value.size)
+            accentColorHex = pickAccentColor(storage.accounts.value.size),
+            pinHash = hash,
+            pinSalt = salt
         )
         storage.saveAccount(account)
         account
     }
 
+    fun setAccountPin(accountId: String, pin: String?) {
+        val existing = storage.accounts.value.firstOrNull { it.id == accountId } ?: return
+        val cleanPin = pin?.trim()?.takeIf { it.isNotEmpty() }
+        val updated = if (cleanPin == null) {
+            existing.copy(pinHash = null, pinSalt = null)
+        } else {
+            if (!PinHasher.isValidPinFormat(cleanPin)) return
+            val salt = PinHasher.generateSalt()
+            val hash = PinHasher.hashPin(cleanPin, salt)
+            existing.copy(pinHash = hash, pinSalt = salt)
+        }
+        storage.updateAccount(updated)
+    }
+
+    fun verifyAccountPin(account: AccountProfile, pin: String): Boolean {
+        if (!account.hasPin) return true
+        return PinHasher.verifyPin(pin, account.pinSalt, account.pinHash)
+    }
+
     fun switchAccount(accountId: String) {
         storage.setActiveAccount(accountId)
+    }
+
+    suspend fun logoutAndRemoveAccount(accountId: String) {
+        val target = storage.accounts.value.firstOrNull { it.id == accountId }
+        if (target != null && target.authType == AuthType.ACCESS_TOKEN) {
+            runCatching {
+                clientFactory.createApi(target.normalizedBaseUrl, target).logout()
+            }
+        }
+        storage.removeAccount(accountId)
     }
 
     fun removeAccount(accountId: String) {

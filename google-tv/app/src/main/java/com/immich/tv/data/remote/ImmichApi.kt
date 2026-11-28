@@ -18,6 +18,9 @@ interface ImmichApi {
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): LoginResponse
 
+    @POST("api/auth/logout")
+    suspend fun logout(): retrofit2.Response<Unit>
+
     @GET("api/users/me")
     suspend fun getMeWithApiKey(@Header("x-api-key") apiKey: String): UserMeDto
 

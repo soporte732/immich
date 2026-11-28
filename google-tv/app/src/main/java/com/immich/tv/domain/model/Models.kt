@@ -16,10 +16,15 @@ data class AccountProfile(
     val serverUrl: String,
     val authType: AuthType,
     val credential: String,
-    val accentColorHex: Long = 0xFF4250AF
+    val accentColorHex: Long = 0xFF4250AF,
+    val pinHash: String? = null,
+    val pinSalt: String? = null
 ) {
     val normalizedBaseUrl: String
         get() = serverUrl.trim().trimEnd('/')
+
+    val hasPin: Boolean
+        get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
 }
 
 enum class MediaType {

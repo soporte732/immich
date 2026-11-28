@@ -60,6 +60,12 @@ class AccountStorage(context: Context) {
         setActiveAccount(account.id)
     }
 
+    fun updateAccount(account: AccountProfile) {
+        val updated = _accounts.value.map { if (it.id == account.id) account else it }
+        prefs.edit().putString(KEY_ACCOUNTS, json.encodeToString(updated)).apply()
+        _accounts.value = updated
+    }
+
     fun removeAccount(accountId: String) {
         val updated = _accounts.value.filterNot { it.id == accountId }
         prefs.edit().putString(KEY_ACCOUNTS, json.encodeToString(updated)).apply()

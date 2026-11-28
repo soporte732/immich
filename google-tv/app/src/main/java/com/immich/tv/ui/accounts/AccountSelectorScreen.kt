@@ -18,7 +18,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Button
 import androidx.tv.material3.Card
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -36,46 +41,164 @@ import androidx.tv.material3.Text
 import com.immich.tv.domain.model.AccountProfile
 import com.immich.tv.ui.theme.ImmichColors
 
+private sealed interface PinPromptState {
+    data class Unlock(val account: AccountProfile, val error: String? = null) : PinPromptState
+    data class VerifyBeforeEdit(val account: AccountProfile, val error: String? = null) : PinPromptState
+    data class SetNewPin(val account: AccountProfile) : PinPromptState
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun AccountSelectorScreen(
     accounts: List<AccountProfile>,
     onSelectAccount: (AccountProfile) -> Unit,
     onAddAccount: () -> Unit,
-    onDeleteAccount: (AccountProfile) -> Unit
+    onDeleteAccount: (AccountProfile) -> Unit,
+    onVerifyPin: (AccountProfile, String) -> Boolean,
+    onSetAccountPin: (AccountProfile, String?) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ImmichColors.Background)
-            .padding(horizontal = 56.dp, vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = "Immich TV",
-            color = ImmichColors.Primary,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = if (accounts.isEmpty()) "Conecta tu primera cuenta" else "¿Qué cuenta quieres ver?",
-            color = ImmichColors.TextPrimary,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(40.dp))
+    var pinPrompt by remember { mutableStateOf<PinPromptState?>(null) }
 
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ImmichColors.Background)
+                .padding(horizontal = 56.dp, vertical = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            items(accounts, key = { it.id }) { account ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "Immich TV",
+                color = ImmichColors.Primary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = if (accounts.isEmpty()) "Conecta tu primera cuenta" else "¿Qué cuenta quieres ver?",
+                color = ImmichColors.TextPrimary,
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(40.dp))
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(accounts, key = { it.id }) { account ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Card(
+                            onClick = {
+                                if (account.hasPin) {
+                                    pinPrompt = PinPromptState.Unlock(account)
+                                } else {
+                                    onSelectAccount(account)
+                                }
+                            },
+                            modifier = Modifier
+                                .width(220.dp)
+                                .height(220.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(ImmichColors.Surface)
+                                    .padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(76.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(account.accentColorHex)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = account.displayName.take(1).uppercase(),
+                                        color = Color.White,
+                                        fontSize = 32.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (account.hasPin) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = "Protegido con PIN",
+                                            tint = ImmichColors.Secondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = account.displayName,
+                                        color = ImmichColors.TextPrimary,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = account.email.ifBlank { account.serverUrl },
+                                    color = ImmichColors.TextSecondary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = account.serverUrl,
+                                    color = ImmichColors.TextSecondary.copy(alpha = 0.7f),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    pinPrompt = if (account.hasPin) {
+                                        PinPromptState.VerifyBeforeEdit(account)
+                                    } else {
+                                        PinPromptState.SetNewPin(account)
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (account.hasPin) Icons.Default.Lock else Icons.Default.LockOpen,
+                                    contentDescription = "Configurar PIN",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = "PIN", fontSize = 12.sp)
+                            }
+                            OutlinedButton(onClick = { onDeleteAccount(account) }) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Eliminar cuenta",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = "Eliminar", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                item {
                     Card(
-                        onClick = { onSelectAccount(account) },
+                        onClick = onAddAccount,
                         modifier = Modifier
                             .width(220.dp)
                             .height(220.dp)
@@ -83,7 +206,7 @@ fun AccountSelectorScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(ImmichColors.Surface)
+                                .background(ImmichColors.SurfaceElevated)
                                 .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
@@ -92,101 +215,87 @@ fun AccountSelectorScreen(
                                 modifier = Modifier
                                     .size(76.dp)
                                     .clip(CircleShape)
-                                    .background(Color(account.accentColorHex)),
+                                    .background(ImmichColors.Primary.copy(alpha = 0.2f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = account.displayName.take(1).uppercase(),
-                                    color = Color.White,
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.Bold
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Agregar cuenta",
+                                    tint = ImmichColors.Primary,
+                                    modifier = Modifier.size(38.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
-                                text = account.displayName,
+                                text = "Agregar cuenta",
                                 color = ImmichColors.TextPrimary,
                                 fontSize = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                fontWeight = FontWeight.SemiBold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = account.email.ifBlank { account.serverUrl },
+                                text = "QR, Email o API Key",
                                 color = ImmichColors.TextSecondary,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = account.serverUrl,
-                                color = ImmichColors.TextSecondary.copy(alpha = 0.7f),
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                fontSize = 13.sp
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(onClick = { onDeleteAccount(account) }) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Eliminar cuenta",
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "Eliminar", fontSize = 12.sp)
-                    }
                 }
+            }
+        }
+
+        when (val prompt = pinPrompt) {
+            is PinPromptState.Unlock -> {
+                PinDialog(
+                    title = "PIN de ${prompt.account.displayName}",
+                    subtitle = "Ingresa tu PIN de 4 dígitos para entrar",
+                    errorMessage = prompt.error,
+                    onPinComplete = { code ->
+                        if (onVerifyPin(prompt.account, code)) {
+                            pinPrompt = null
+                            onSelectAccount(prompt.account)
+                        } else {
+                            pinPrompt = prompt.copy(error = "PIN incorrecto. Intenta de nuevo.")
+                        }
+                    },
+                    onDismiss = { pinPrompt = null }
+                )
             }
 
-            item {
-                Card(
-                    onClick = onAddAccount,
-                    modifier = Modifier
-                        .width(220.dp)
-                        .height(220.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(ImmichColors.SurfaceElevated)
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(76.dp)
-                                .clip(CircleShape)
-                                .background(ImmichColors.Primary.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Agregar cuenta",
-                                tint = ImmichColors.Primary,
-                                modifier = Modifier.size(38.dp)
-                            )
+            is PinPromptState.VerifyBeforeEdit -> {
+                PinDialog(
+                    title = "PIN actual de ${prompt.account.displayName}",
+                    subtitle = "Ingresa el PIN actual para cambiarlo o quitarlo",
+                    errorMessage = prompt.error,
+                    onPinComplete = { code ->
+                        if (onVerifyPin(prompt.account, code)) {
+                            pinPrompt = PinPromptState.SetNewPin(prompt.account)
+                        } else {
+                            pinPrompt = prompt.copy(error = "PIN incorrecto.")
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Agregar cuenta",
-                            color = ImmichColors.TextPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Email o API Key",
-                            color = ImmichColors.TextSecondary,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
+                    },
+                    onDismiss = { pinPrompt = null }
+                )
             }
+
+            is PinPromptState.SetNewPin -> {
+                PinDialog(
+                    title = "Nuevo PIN para ${prompt.account.displayName}",
+                    subtitle = "Elige un PIN de 4 dígitos",
+                    showRemovePinOption = prompt.account.hasPin,
+                    onPinComplete = { code ->
+                        onSetAccountPin(prompt.account, code)
+                        pinPrompt = null
+                    },
+                    onRemovePin = {
+                        onSetAccountPin(prompt.account, null)
+                        pinPrompt = null
+                    },
+                    onDismiss = { pinPrompt = null }
+                )
+            }
+
+            null -> Unit
         }
     }
 }

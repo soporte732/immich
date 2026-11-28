@@ -18,6 +18,7 @@ import com.immich.tv.ui.gallery.GalleryController
 import com.immich.tv.ui.gallery.GalleryScreen
 import com.immich.tv.ui.theme.ImmichTvTheme
 import com.immich.tv.ui.viewer.MediaViewerScreen
+import kotlinx.coroutines.launch
 
 private sealed interface ScreenRoute {
     data object AccountSelector : ScreenRoute
@@ -48,7 +49,7 @@ private fun ImmichTvRoot(container: AppContainer) {
 
     var currentRoute by remember {
         mutableStateOf<ScreenRoute>(
-            if (accounts.size == 1) ScreenRoute.Gallery else ScreenRoute.AccountSelector
+            if (accounts.size == 1 && !accounts.first().hasPin) ScreenRoute.Gallery else ScreenRoute.AccountSelector
         )
     }
 
@@ -82,7 +83,15 @@ private fun ImmichTvRoot(container: AppContainer) {
                     currentRoute = ScreenRoute.AddAccount
                 },
                 onDeleteAccount = { target ->
-                    container.accountRepository.removeAccount(target.id)
+                    scope.launch {
+                        container.accountRepository.logoutAndRemoveAccount(target.id)
+                    }
+                },
+                onVerifyPin = { account, pin ->
+                    container.accountRepository.verifyAccountPin(account, pin)
+                },
+                onSetAccountPin = { account, pin ->
+                    container.accountRepository.setAccountPin(account.id, pin)
                 }
             )
         }
