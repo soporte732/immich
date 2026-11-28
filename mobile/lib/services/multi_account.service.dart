@@ -1,0 +1,423 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:immich_mobile/domain/models/settings_key.dart';
+import 'package:immich_mobile/domain/models/store.model.dart';
+import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
+import 'package:immich_mobile/providers/auth.provider.dart';
+import 'package:immich_mobile/providers/background_sync.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
+import 'package:immich_mobile/services/auth.service.dart';
+import 'package:immich_mobile/services/background_upload.service.dart';
+import 'package:immich_mobile/services/foreground_upload.service.dart';
+import 'package:immich_mobile/services/secure_storage.service.dart';
+
+const String _kSavedAccountsKey = 'immich_custom_multi_accounts_v1';
+const String _kPrimaryBackupWasEnabledKey = 'immich_custom_primary_backup_enabled_v1';
+
+class SavedAccount {
+  const SavedAccount({
+    required this.id,
+    required this.userId,
+    required this.displayName,
+    required this.email,
+    required this.serverUrl,
+    required this.serverEndpoint,
+    required this.accessToken,
+    required this.isBackupAccount,
+    this.isHidden = false,
+    this.pinHash,
+    this.pinSalt,
+  });
+
+  final String id;
+  final String userId;
+  final String displayName;
+  final String email;
+  final String serverUrl;
+  final String serverEndpoint;
+  final String accessToken;
+  final bool isBackupAccount;
+  final bool isHidden;
+  final String? pinHash;
+  final String? pinSalt;
+
+  bool get hasPin => (pinHash?.isNotEmpty ?? false) && (pinSalt?.isNotEmpty ?? false);
+
+  SavedAccount copyWith({
+    String? displayName,
+    String? email,
+    String? serverUrl,
+    String? serverEndpoint,
+    String? accessToken,
+    bool? isBackupAccount,
+    bool? isHidden,
+    String? pinHash,
+    String? pinSalt,
+    bool clearPin = false,
+  }) {
+    return SavedAccount(
+      id: id,
+      userId: userId,
+      displayName: displayName ?? this.displayName,
+      email: email ?? this.email,
+      serverUrl: serverUrl ?? this.serverUrl,
+      serverEndpoint: serverEndpoint ?? this.serverEndpoint,
+      accessToken: accessToken ?? this.accessToken,
+      isBackupAccount: isBackupAccount ?? this.isBackupAccount,
+      isHidden: isHidden ?? this.isHidden,
+      pinHash: clearPin ? null : (pinHash ?? this.pinHash),
+      pinSalt: clearPin ? null : (pinSalt ?? this.pinSalt),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'userId': userId,
+        'displayName': displayName,
+        'email': email,
+        'serverUrl': serverUrl,
+        'serverEndpoint': serverEndpoint,
+        'accessToken': accessToken,
+        'isBackupAccount': isBackupAccount,
+        'isHidden': isHidden,
+        'pinHash': pinHash,
+        'pinSalt': pinSalt,
+      };
+
+  factory SavedAccount.fromJson(Map<String, dynamic> json) {
+    return SavedAccount(
+      id: (json['id'] as String?) ?? '',
+      userId: (json['userId'] as String?) ?? '',
+      displayName: (json['displayName'] as String?) ?? '',
+      email: (json['email'] as String?) ?? '',
+      serverUrl: (json['serverUrl'] as String?) ?? '',
+      serverEndpoint: (json['serverEndpoint'] as String?) ?? '',
+      accessToken: (json['accessToken'] as String?) ?? '',
+      isBackupAccount: (json['isBackupAccount'] as bool?) ?? false,
+      isHidden: (json['isHidden'] as bool?) ?? false,
+      pinHash: json['pinHash'] as String?,
+      pinSalt: json['pinSalt'] as String?,
+    );
+  }
+}
+
+class MultiAccountState {
+  const MultiAccountState({
+    this.accounts = const [],
+    this.loaded = false,
+  });
+
+  final List<SavedAccount> accounts;
+  final bool loaded;
+
+  SavedAccount? get backupAccount {
+    for (final acc in accounts) {
+      if (acc.isBackupAccount) return acc;
+    }
+    return accounts.isNotEmpty ? accounts.first : null;
+  }
+
+  SavedAccount? activeAccount({String? userId, String? serverEndpoint}) {
+    if (userId == null || userId.isEmpty) return null;
+    final cleanEndpoint = _normalizeEndpoint(serverEndpoint ?? '');
+    for (final acc in accounts) {
+      if (acc.userId == userId &&
+          (cleanEndpoint.isEmpty || _normalizeEndpoint(acc.serverEndpoint) == cleanEndpoint)) {
+        return acc;
+      }
+    }
+    for (final acc in accounts) {
+      if (acc.userId == userId) return acc;
+    }
+    return null;
+  }
+
+  bool isBackupAllowedFor({String? userId, String? serverEndpoint}) {
+    if (!loaded || accounts.isEmpty) return true;
+    final active = activeAccount(userId: userId, serverEndpoint: serverEndpoint);
+    if (active == null) return true;
+    return active.isBackupAccount;
+  }
+
+  List<String> get knownServerUrls {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final acc in accounts) {
+      final clean = acc.serverUrl.trim().replaceAll(RegExp(r'/+$'), '');
+      if (clean.isNotEmpty && seen.add(clean)) {
+        result.add(clean);
+      }
+    }
+    return result;
+  }
+}
+
+String _normalizeEndpoint(String raw) => raw.trim().replaceAll(RegExp(r'/+$'), '');
+
+String _normalizeServerUrl(String raw) {
+  var trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+    trimmed = 'http://$trimmed';
+  }
+  return trimmed;
+}
+
+String _toApiEndpoint(String serverUrl) {
+  final clean = _normalizeServerUrl(serverUrl);
+  return clean.endsWith('/api') ? clean : '$clean/api';
+}
+
+String _generateSalt() {
+  final rng = Random.secure();
+  final bytes = List<int>.generate(12, (_) => rng.nextInt(256));
+  return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+}
+
+String _hashPin(String pin, String salt) {
+  // Pure Dart deterministic salted FNV-1a stretched hash (zero extra pub deps)
+  var hash = 0xcbf29ce484222325;
+  final input = utf8.encode('$salt::$pin::immich-mobile');
+  for (var round = 0; round < 2048; round++) {
+    for (final b in input) {
+      hash ^= (b ^ (round & 0xff));
+      hash = (hash * 0x100000001b3) & 0x7fffffffffffffff;
+    }
+  }
+  return hash.toRadixString(16).padLeft(16, '0');
+}
+
+final multiAccountProvider = StateNotifierProvider<MultiAccountNotifier, MultiAccountState>((ref) {
+  final notifier = MultiAccountNotifier(ref, ref.watch(secureStorageServiceProvider));
+  notifier.loadAndSyncCurrentSession();
+  return notifier;
+});
+
+class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
+  MultiAccountNotifier(this._ref, this._secureStorage) : super(const MultiAccountState());
+
+  final Ref _ref;
+  final SecureStorageService _secureStorage;
+
+  Future<void> loadAndSyncCurrentSession() async {
+    final raw = await _secureStorage.read(_kSavedAccountsKey);
+    var list = <SavedAccount>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as List<dynamic>;
+        list = decoded
+            .map((e) => SavedAccount.fromJson(e as Map<String, dynamic>))
+            .where((a) => a.id.isNotEmpty && a.accessToken.isNotEmpty)
+            .toList();
+      } catch (_) {
+        list = [];
+      }
+    }
+
+    // Auto-register the currently logged-in session if not yet saved
+    final currentUser = Store.tryGet(StoreKey.currentUser);
+    final accessToken = Store.tryGet(StoreKey.accessToken) ?? '';
+    final serverEndpoint = Store.tryGet(StoreKey.serverEndpoint) ?? '';
+    final serverUrl = Store.tryGet(StoreKey.serverUrl) ?? serverEndpoint.replaceAll(RegExp(r'/api/?$'), '');
+
+    if (currentUser != null && accessToken.isNotEmpty && serverEndpoint.isNotEmpty) {
+      final cleanEndpoint = _normalizeEndpoint(serverEndpoint);
+      final idx = list.indexWhere(
+        (a) => a.userId == currentUser.id && _normalizeEndpoint(a.serverEndpoint) == cleanEndpoint,
+      );
+      if (idx == -1) {
+        final hasBackup = list.any((a) => a.isBackupAccount);
+        final acc = SavedAccount(
+          id: '${currentUser.id}@$cleanEndpoint',
+          userId: currentUser.id,
+          displayName: currentUser.name.isNotEmpty ? currentUser.name : currentUser.email.split('@').first,
+          email: currentUser.email,
+          serverUrl: serverUrl.isNotEmpty ? serverUrl : cleanEndpoint,
+          serverEndpoint: cleanEndpoint,
+          accessToken: accessToken,
+          isBackupAccount: !hasBackup,
+        );
+        list = [...list, acc];
+        await _persist(list);
+      } else {
+        // Keep token & name fresh
+        final existing = list[idx];
+        if (existing.accessToken != accessToken) {
+          list = [
+            for (var i = 0; i < list.length; i++)
+              if (i == idx) existing.copyWith(accessToken: accessToken) else list[i],
+          ];
+          await _persist(list);
+        }
+      }
+    }
+
+    state = MultiAccountState(accounts: list, loaded: true);
+  }
+
+  Future<void> _persist(List<SavedAccount> list) async {
+    await _secureStorage.write(
+      _kSavedAccountsKey,
+      jsonEncode(list.map((a) => a.toJson()).toList()),
+    );
+  }
+
+  Future<SavedAccount> addAccount({
+    required String serverUrl,
+    required String email,
+    required String password,
+    String? customLabel,
+    String? pin,
+    bool isHidden = false,
+  }) async {
+    final normalizedUrl = _normalizeServerUrl(serverUrl);
+    final endpoint = _toApiEndpoint(normalizedUrl);
+
+    final res = await http
+        .post(
+          Uri.parse('$endpoint/auth/login'),
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+          body: jsonEncode({'email': email.trim(), 'password': password}),
+        )
+        .timeout(const Duration(seconds: 15));
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Error de autenticación (${res.statusCode}). Verifica URL, correo y contraseña.');
+    }
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final token = (data['accessToken'] as String?) ?? '';
+    final userId = (data['userId'] as String?) ?? '';
+    final userEmail = (data['userEmail'] as String?) ?? email.trim();
+    final name = (data['name'] as String?) ?? '';
+    if (token.isEmpty || userId.isEmpty) {
+      throw Exception('Respuesta inesperada del servidor Immich.');
+    }
+
+    String? salt;
+    String? pinHash;
+    final cleanPin = pin?.trim() ?? '';
+    if (cleanPin.isNotEmpty) {
+      if (cleanPin.length != 4 || int.tryParse(cleanPin) == null) {
+        throw Exception('El PIN debe tener exactamente 4 dígitos numéricos.');
+      }
+      salt = _generateSalt();
+      pinHash = _hashPin(cleanPin, salt);
+    }
+
+    final id = '$userId@$endpoint';
+    final hasBackup = state.accounts.any((a) => a.isBackupAccount);
+    final newAcc = SavedAccount(
+      id: id,
+      userId: userId,
+      displayName: (customLabel != null && customLabel.trim().isNotEmpty)
+          ? customLabel.trim()
+          : (name.isNotEmpty ? name : userEmail.split('@').first),
+      email: userEmail,
+      serverUrl: normalizedUrl,
+      serverEndpoint: endpoint,
+      accessToken: token,
+      isBackupAccount: !hasBackup,
+      isHidden: isHidden,
+      pinHash: pinHash,
+      pinSalt: salt,
+    );
+
+    final updated = [...state.accounts.where((a) => a.id != id), newAcc];
+    await _persist(updated);
+    state = MultiAccountState(accounts: updated, loaded: true);
+    return newAcc;
+  }
+
+  Future<void> switchToAccount(SavedAccount target) async {
+    final currentUser = Store.tryGet(StoreKey.currentUser);
+    final currentEndpoint = Store.tryGet(StoreKey.serverEndpoint);
+    final currentAcc = state.activeAccount(userId: currentUser?.id, serverEndpoint: currentEndpoint);
+
+    // If leaving the backup account, remember whether backup was enabled
+    if (currentAcc != null && currentAcc.isBackupAccount) {
+      final wasEnabled = _ref.read(appConfigProvider).backup.enabled;
+      await _secureStorage.write(_kPrimaryBackupWasEnabledKey, wasEnabled ? '1' : '0');
+    }
+
+    // Always pause/cancel active uploads before switching
+    await _ref.read(backgroundUploadServiceProvider).cancel();
+    _ref.read(foregroundUploadServiceProvider).cancel();
+    await SettingsRepository.instance.write(SettingsKey.backupEnabled, false);
+
+    // Clear previous account's local sync database & auth cache
+    final authService = _ref.read(authServiceProvider);
+    await authService.clearLocalData();
+
+    // Point API client to target server & authenticate with saved token
+    await authService.validateServerUrl(target.serverUrl);
+    final ok = await _ref.read(authProvider.notifier).saveAuthInfo(accessToken: target.accessToken);
+    if (!ok) {
+      throw Exception('La sesión de "${target.displayName}" expiró. Elimínala y vuelve a agregarla.');
+    }
+
+    // Restore backup ONLY if switching back to the designated backup account
+    if (target.isBackupAccount) {
+      final prev = await _secureStorage.read(_kPrimaryBackupWasEnabledKey);
+      if (prev == '1') {
+        await SettingsRepository.instance.write(SettingsKey.backupEnabled, true);
+      }
+    } else {
+      await SettingsRepository.instance.write(SettingsKey.backupEnabled, false);
+    }
+
+    // Trigger remote sync for the newly active account
+    await _ref.read(backgroundSyncProvider).syncRemote();
+  }
+
+  Future<void> removeAccount(SavedAccount target) async {
+    // Best-effort server logout for non-active account
+    try {
+      await http
+          .post(
+            Uri.parse('${target.serverEndpoint}/auth/logout'),
+            headers: {'Authorization': 'Bearer ${target.accessToken}'},
+          )
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {}
+
+    final updated = state.accounts.where((a) => a.id != target.id).toList();
+    await _persist(updated);
+    state = MultiAccountState(accounts: updated, loaded: true);
+  }
+
+  Future<void> setAccountHidden(SavedAccount target, bool hidden) async {
+    final updated = [
+      for (final acc in state.accounts)
+        if (acc.id == target.id) acc.copyWith(isHidden: hidden) else acc,
+    ];
+    await _persist(updated);
+    state = MultiAccountState(accounts: updated, loaded: true);
+  }
+
+  Future<void> setAccountPin(SavedAccount target, String? pin) async {
+    final clean = pin?.trim() ?? '';
+    final updated = [
+      for (final acc in state.accounts)
+        if (acc.id == target.id)
+          clean.isEmpty
+              ? acc.copyWith(clearPin: true)
+              : () {
+                  final salt = _generateSalt();
+                  return acc.copyWith(pinSalt: salt, pinHash: _hashPin(clean, salt));
+                }()
+        else
+          acc,
+    ];
+    await _persist(updated);
+    state = MultiAccountState(accounts: updated, loaded: true);
+  }
+
+  bool verifyPin(SavedAccount account, String pin) {
+    if (!account.hasPin) return true;
+    return _hashPin(pin, account.pinSalt!) == account.pinHash;
+  }
+}

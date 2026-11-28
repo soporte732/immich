@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/store.model.dart';
+import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/translate_extensions.dart';
 import 'package:immich_mobile/providers/backup/drift_backup.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
+import 'package:immich_mobile/services/multi_account.service.dart';
 
 class BackupToggleButton extends ConsumerStatefulWidget {
   final VoidCallback onStart;
@@ -62,6 +65,15 @@ class BackupToggleButtonState extends ConsumerState<BackupToggleButton> with Sin
     final iCloudProgress = ref.watch(driftBackupProvider.select((state) => state.iCloudDownloadProgress));
 
     final errorCount = ref.watch(driftBackupProvider.select((state) => state.errorCount));
+
+    final multiAccount = ref.watch(multiAccountProvider);
+    final currentUser = Store.tryGet(StoreKey.currentUser);
+    final currentEndpoint = Store.tryGet(StoreKey.serverEndpoint);
+    final isBackupAllowed = multiAccount.isBackupAllowedFor(
+      userId: currentUser?.id,
+      serverEndpoint: currentEndpoint,
+    );
+    final primaryBackupName = multiAccount.backupAccount?.displayName ?? 'cuenta principal';
 
     final isProcessing = uploadTasks.isNotEmpty || isSyncing || iCloudProgress.isNotEmpty;
 
@@ -144,7 +156,15 @@ class BackupToggleButtonState extends ConsumerState<BackupToggleButton> with Sin
                             ),
                           ],
                         ),
-                        if (errorCount > 0)
+                        if (!isBackupAllowed)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              'Solo habilitado en $primaryBackupName',
+                              style: context.textTheme.labelMedium?.copyWith(color: context.colorScheme.onSurfaceVariant),
+                            ),
+                          ),
+                        if (errorCount > 0 && isBackupAllowed)
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
                             child: Text(
@@ -155,7 +175,10 @@ class BackupToggleButtonState extends ConsumerState<BackupToggleButton> with Sin
                       ],
                     ),
                   ),
-                  Switch.adaptive(value: _isEnabled, onChanged: (value) => _onToggle(value)),
+                  Switch.adaptive(
+                    value: isBackupAllowed && _isEnabled,
+                    onChanged: isBackupAllowed ? (value) => _onToggle(value) : null,
+                  ),
                 ],
               ),
             ),
