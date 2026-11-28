@@ -17,9 +17,25 @@ android {
         versionName = "0.2.4"
     }
 
+    signingConfigs {
+        val keystorePath = System.getenv("TV_KEYSTORE_PATH")
+        val keystorePassword = System.getenv("TV_KEYSTORE_PASSWORD")
+        val keyAliasEnv = System.getenv("TV_KEY_ALIAS") ?: "immich-tv"
+        val keyPasswordEnv = System.getenv("TV_KEY_PASSWORD") ?: keystorePassword
+        if (!keystorePath.isNullOrBlank() && !keystorePassword.isNullOrBlank() && file(keystorePath).exists()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                keyAlias = keyAliasEnv
+                keyPassword = keyPasswordEnv
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
