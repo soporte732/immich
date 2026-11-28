@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.runtime.Composable
@@ -36,8 +37,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +76,7 @@ import com.immich.tv.domain.model.MediaAsset
 import com.immich.tv.domain.model.MediaType
 import com.immich.tv.ui.theme.ImmichColors
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalTvMaterial3Api::class)
@@ -81,6 +85,7 @@ fun MediaViewerScreen(
     assets: List<MediaAsset>,
     initialIndex: Int,
     defaultVideoLoop: Boolean,
+    defaultShuffle: Boolean,
     imageLoader: ImageLoader,
     videoDataSourceFactory: OkHttpDataSource.Factory,
     onClose: () -> Unit
@@ -91,10 +96,38 @@ fun MediaViewerScreen(
     }
 
     var currentIndex by remember { mutableIntStateOf(initialIndex.coerceIn(0, assets.lastIndex)) }
+    var isShuffleEnabled by remember { mutableStateOf(defaultShuffle) }
+    var isLoopEnabled by remember { mutableStateOf(if (defaultShuffle) false else defaultVideoLoop) }
+    val shuffleHistory = remember { mutableStateListOf<Int>() }
+
     val currentAsset = assets[currentIndex]
 
-    val hasPrevious = currentIndex > 0
-    val hasNext = currentIndex < assets.lastIndex
+    val hasPrevious = if (isShuffleEnabled) shuffleHistory.isNotEmpty() else currentIndex > 0
+    val hasNext = if (isShuffleEnabled) assets.size > 1 else currentIndex < assets.lastIndex
+
+    fun goNext() {
+        if (isShuffleEnabled && assets.size > 1) {
+            var nextIdx = Random.nextInt(assets.size)
+            if (nextIdx == currentIndex) {
+                nextIdx = (currentIndex + 1 + Random.nextInt(assets.size - 1)) % assets.size
+            }
+            if (shuffleHistory.size >= 50) {
+                shuffleHistory.removeAt(0)
+            }
+            shuffleHistory.add(currentIndex)
+            currentIndex = nextIdx
+        } else if (currentIndex < assets.lastIndex) {
+            currentIndex++
+        }
+    }
+
+    fun goPrevious() {
+        if (isShuffleEnabled && shuffleHistory.isNotEmpty()) {
+            currentIndex = shuffleHistory.removeAt(shuffleHistory.lastIndex)
+        } else if (currentIndex > 0) {
+            currentIndex--
+        }
+    }
 
     BackHandler {
         onClose()
@@ -104,23 +137,35 @@ fun MediaViewerScreen(
         VideoPlayerView(
             asset = currentAsset,
             indexLabel = "${currentIndex + 1} / ${assets.size}",
-            initialLoopEnabled = defaultVideoLoop,
+            isLoopEnabled = isLoopEnabled,
+            isShuffleEnabled = isShuffleEnabled,
+            onToggleLoop = {
+                val next = !isLoopEnabled
+                isLoopEnabled = next
+                if (next) isShuffleEnabled = false
+            },
+            onToggleShuffle = {
+                val next = !isShuffleEnabled
+                isShuffleEnabled = next
+                if (next) isLoopEnabled = false
+            },
             dataSourceFactory = videoDataSourceFactory,
             hasPrevious = hasPrevious,
             hasNext = hasNext,
-            onPrevious = { if (hasPrevious) currentIndex-- },
-            onNext = { if (hasNext) currentIndex++ },
+            onPrevious = ::goPrevious,
+            onNext = ::goNext,
             onClose = onClose
         )
     } else {
         PhotoViewerView(
             asset = currentAsset,
             indexLabel = "${currentIndex + 1} / ${assets.size}",
+            isShuffleEnabled = isShuffleEnabled,
             imageLoader = imageLoader,
             hasPrevious = hasPrevious,
             hasNext = hasNext,
-            onPrevious = { if (hasPrevious) currentIndex-- },
-            onNext = { if (hasNext) currentIndex++ },
+            onPrevious = ::goPrevious,
+            onNext = ::goNext,
             onClose = onClose
         )
     }
@@ -131,6 +176,7 @@ fun MediaViewerScreen(
 private fun PhotoViewerView(
     asset: MediaAsset,
     indexLabel: String,
+    isShuffleEnabled: Boolean,
     imageLoader: ImageLoader,
     hasPrevious: Boolean,
     hasNext: Boolean,
@@ -140,6 +186,14 @@ private fun PhotoViewerView(
 ) {
     var showOverlay by remember { mutableStateOf(true) }
     val focusRequester = remember { FocusRequester() }
+    val currentOnNext by rememberUpdatedState(onNext)
+
+    LaunchedEffect(asset.id, isShuffleEnabled) {
+        if (isShuffleEnabled && hasNext) {
+            delay(6000)
+            currentOnNext()
+        }
+    }
 
     LaunchedEffect(asset.id, showOverlay) {
         if (showOverlay) {
@@ -241,7 +295,10 @@ private fun PhotoViewerView(
 private fun VideoPlayerView(
     asset: MediaAsset,
     indexLabel: String,
-    initialLoopEnabled: Boolean,
+    isLoopEnabled: Boolean,
+    isShuffleEnabled: Boolean,
+    onToggleLoop: () -> Unit,
+    onToggleShuffle: () -> Unit,
     dataSourceFactory: OkHttpDataSource.Factory,
     hasPrevious: Boolean,
     hasNext: Boolean,
@@ -250,13 +307,16 @@ private fun VideoPlayerView(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
-    var isLoopEnabled by remember { mutableStateOf(initialLoopEnabled) }
     var isPlaying by remember { mutableStateOf(true) }
     var showControls by remember { mutableStateOf(true) }
     var controlsTrigger by remember { mutableIntStateOf(0) }
     var triedFallbackOriginal by remember(asset.id) { mutableStateOf(false) }
     var currentPosMs by remember(asset.id) { mutableLongStateOf(0L) }
     var durationMs by remember(asset.id) { mutableLongStateOf(0L) }
+
+    val currentShuffleEnabled by rememberUpdatedState(isShuffleEnabled)
+    val currentHasNext by rememberUpdatedState(hasNext)
+    val currentOnNext by rememberUpdatedState(onNext)
 
     val containerFocus = remember { FocusRequester() }
     val playButtonFocus = remember { FocusRequester() }
@@ -283,6 +343,12 @@ private fun VideoPlayerView(
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED && currentShuffleEnabled && currentHasNext) {
+                    currentOnNext()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -401,8 +467,8 @@ private fun VideoPlayerView(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Indicador discreto cuando el loop infinito está activo y los controles están ocultos
-        if (isLoopEnabled && !showControls) {
+        // Indicador discreto cuando Loop o Aleatorio están activos y los controles están ocultos
+        if ((isLoopEnabled || isShuffleEnabled) && !showControls) {
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -413,14 +479,14 @@ private fun VideoPlayerView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Default.RepeatOne,
-                    contentDescription = "Loop activo",
-                    tint = ImmichColors.Success,
+                    imageVector = if (isShuffleEnabled) Icons.Default.Shuffle else Icons.Default.RepeatOne,
+                    contentDescription = if (isShuffleEnabled) "Aleatorio activo" else "Loop activo",
+                    tint = if (isShuffleEnabled) ImmichColors.Secondary else ImmichColors.Success,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Loop ∞",
+                    text = if (isShuffleEnabled) "Aleatorio" else "Loop ∞",
                     color = Color.White,
                     fontSize = 12.sp
                 )
@@ -564,14 +630,46 @@ private fun VideoPlayerView(
                             Icon(Icons.Default.SkipNext, contentDescription = "Siguiente")
                         }
 
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
 
-                        // Toggle de Loop Indefinido
+                        // Toggle de Reproducción Aleatoria (desactiva Loop automáticamente)
+                        if (isShuffleEnabled) {
+                            Button(
+                                onClick = {
+                                    controlsTrigger++
+                                    onToggleShuffle()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shuffle,
+                                    contentDescription = "Reproducción aleatoria activada",
+                                    tint = ImmichColors.Secondary
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Aleatorio: ON")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    controlsTrigger++
+                                    onToggleShuffle()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shuffle,
+                                    contentDescription = "Activar reproducción aleatoria"
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Aleatorio")
+                            }
+                        }
+
+                        // Toggle de Loop Indefinido (desactiva Aleatorio automáticamente)
                         if (isLoopEnabled) {
                             Button(
                                 onClick = {
                                     controlsTrigger++
-                                    isLoopEnabled = false
+                                    onToggleLoop()
                                 }
                             ) {
                                 Icon(
@@ -586,7 +684,7 @@ private fun VideoPlayerView(
                             OutlinedButton(
                                 onClick = {
                                     controlsTrigger++
-                                    isLoopEnabled = true
+                                    onToggleLoop()
                                 }
                             ) {
                                 Icon(
@@ -594,7 +692,7 @@ private fun VideoPlayerView(
                                     contentDescription = "Activar loop indefinido"
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Loop ∞: OFF")
+                                Text("Loop ∞")
                             }
                         }
                     }

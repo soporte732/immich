@@ -34,6 +34,23 @@ enum class MediaType {
     OTHER
 }
 
+enum class GridSizePreset(
+    val label: String,
+    val mediaColumns: Int,
+    val albumColumns: Int
+) {
+    COMPACT("Pequeña", 6, 5),
+    MEDIUM("Mediana", 5, 4),
+    LARGE("Grande", 4, 3),
+    XLARGE("Extra grande", 3, 2);
+
+    fun next(): GridSizePreset = entries[(ordinal + 1) % entries.size]
+
+    companion object {
+        fun fromOrdinal(ordinal: Int): GridSizePreset = entries.getOrElse(ordinal) { MEDIUM }
+    }
+}
+
 data class MediaAsset(
     val id: String,
     val type: MediaType,

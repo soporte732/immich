@@ -19,16 +19,20 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +58,7 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import com.immich.tv.domain.model.AccountProfile
 import com.immich.tv.domain.model.AlbumItem
+import com.immich.tv.domain.model.GridSizePreset
 import com.immich.tv.domain.model.MediaAsset
 import com.immich.tv.domain.model.MediaType
 import com.immich.tv.ui.theme.ImmichColors
@@ -65,13 +70,18 @@ fun GalleryScreen(
     imageLoader: ImageLoader,
     uiState: GalleryUiState,
     defaultVideoLoop: Boolean,
+    defaultShuffle: Boolean,
+    gridSize: GridSizePreset,
     onSelectTab: (GalleryTab) -> Unit,
     onOpenAlbum: (AlbumItem) -> Unit,
     onCloseAlbum: () -> Unit,
     onOpenAsset: (List<MediaAsset>, Int) -> Unit,
+    onPlayShuffle: (List<MediaAsset>) -> Unit,
     onLoadMore: () -> Unit,
     onRefresh: () -> Unit,
     onToggleDefaultLoop: () -> Unit,
+    onToggleDefaultShuffle: () -> Unit,
+    onCycleGridSize: () -> Unit,
     onSwitchAccount: () -> Unit
 ) {
     Row(
@@ -82,11 +92,12 @@ fun GalleryScreen(
         // Barra lateral optimizada para navegación D-Pad
         Column(
             modifier = Modifier
-                .width(230.dp)
+                .width(244.dp)
                 .fillMaxHeight()
                 .background(ImmichColors.Surface)
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -151,7 +162,43 @@ fun GalleryScreen(
                 onClick = { onSelectTab(GalleryTab.ALBUMS) }
             )
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = onCycleGridSize,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.GridView,
+                    contentDescription = "Tamaño de cuadrícula",
+                    tint = ImmichColors.Primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Vista: ${gridSize.label}",
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            OutlinedButton(
+                onClick = onToggleDefaultShuffle,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Shuffle,
+                    contentDescription = "Reproducción aleatoria",
+                    tint = if (defaultShuffle) ImmichColors.Secondary else ImmichColors.TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (defaultShuffle) "Aleatorio: ON" else "Aleatorio: OFF",
+                    fontSize = 12.sp
+                )
+            }
 
             OutlinedButton(
                 onClick = onToggleDefaultLoop,
@@ -166,7 +213,7 @@ fun GalleryScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (defaultVideoLoop) "Loop: ON" else "Loop: OFF",
-                    fontSize = 13.sp
+                    fontSize = 12.sp
                 )
             }
 
@@ -204,26 +251,45 @@ fun GalleryScreen(
                 .padding(horizontal = 28.dp, vertical = 22.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                if (uiState.selectedAlbum != null) {
-                    OutlinedButton(onClick = onCloseAlbum) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    if (uiState.selectedAlbum != null) {
+                        OutlinedButton(onClick = onCloseAlbum) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Volver",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Álbumes")
+                        }
+                    }
+                    Text(
+                        text = uiState.selectedAlbum?.name ?: uiState.selectedTab.title,
+                        color = ImmichColors.TextPrimary,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                if (uiState.assets.isNotEmpty() && !(uiState.selectedTab == GalleryTab.ALBUMS && uiState.selectedAlbum == null)) {
+                    OutlinedButton(onClick = { onPlayShuffle(uiState.assets) }) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Volver",
+                            imageVector = Icons.Default.Shuffle,
+                            contentDescription = "Reproducir aleatorio",
+                            tint = ImmichColors.Secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Álbumes")
+                        Text("Aleatorio", fontSize = 13.sp)
                     }
                 }
-                Text(
-                    text = uiState.selectedAlbum?.name ?: uiState.selectedTab.title,
-                    color = ImmichColors.TextPrimary,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold
-                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -254,7 +320,7 @@ fun GalleryScreen(
                         EmptyStateMessage("No se encontraron álbumes en esta cuenta.")
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(4),
+                            columns = GridCells.Fixed(gridSize.albumColumns),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                             contentPadding = PaddingValues(bottom = 32.dp)
@@ -274,7 +340,7 @@ fun GalleryScreen(
                 }
                 else -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(5),
+                        columns = GridCells.Fixed(gridSize.mediaColumns),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(bottom = 36.dp)
@@ -292,7 +358,7 @@ fun GalleryScreen(
                             )
                         }
                         if (uiState.isLoadingMore) {
-                            item(span = { GridItemSpan(5) }) {
+                            item(span = { GridItemSpan(gridSize.mediaColumns) }) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()

@@ -20,12 +20,13 @@ import com.immich.tv.ui.gallery.GalleryScreen
 import com.immich.tv.ui.theme.ImmichTvTheme
 import com.immich.tv.ui.viewer.MediaViewerScreen
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 private sealed interface ScreenRoute {
     data object AccountSelector : ScreenRoute
     data object AddAccount : ScreenRoute
     data object Gallery : ScreenRoute
-    data class Viewer(val assets: List<MediaAsset>, val index: Int) : ScreenRoute
+    data class Viewer(val assets: List<MediaAsset>, val index: Int, val forceShuffle: Boolean = false) : ScreenRoute
 }
 
 class MainActivity : ComponentActivity() {
@@ -47,6 +48,8 @@ private fun ImmichTvRoot(container: AppContainer) {
         initial = container.accountRepository.getActiveAccountSnapshot()
     )
     val defaultVideoLoop by container.accountRepository.defaultVideoLoop.collectAsState()
+    val defaultShuffle by container.accountRepository.defaultShuffle.collectAsState()
+    val gridSize by container.accountRepository.gridSizePreset.collectAsState()
 
     val initialVisible = remember { accounts.filterNot { it.isHidden } }
     var currentRoute by remember {
@@ -129,16 +132,34 @@ private fun ImmichTvRoot(container: AppContainer) {
                     imageLoader = imageLoader,
                     uiState = galleryState,
                     defaultVideoLoop = defaultVideoLoop,
+                    defaultShuffle = defaultShuffle,
+                    gridSize = gridSize,
                     onSelectTab = galleryController::selectTab,
                     onOpenAlbum = galleryController::openAlbum,
                     onCloseAlbum = galleryController::closeAlbum,
                     onOpenAsset = { list, index ->
-                        currentRoute = ScreenRoute.Viewer(list, index)
+                        currentRoute = ScreenRoute.Viewer(list, index, forceShuffle = false)
+                    },
+                    onPlayShuffle = { list ->
+                        if (list.isNotEmpty()) {
+                            container.accountRepository.setDefaultShuffle(true)
+                            currentRoute = ScreenRoute.Viewer(
+                                assets = list,
+                                index = Random.nextInt(list.size),
+                                forceShuffle = true
+                            )
+                        }
                     },
                     onLoadMore = galleryController::loadMoreIfAvailable,
                     onRefresh = galleryController::refresh,
                     onToggleDefaultLoop = {
                         container.accountRepository.setDefaultVideoLoop(!defaultVideoLoop)
+                    },
+                    onToggleDefaultShuffle = {
+                        container.accountRepository.setDefaultShuffle(!defaultShuffle)
+                    },
+                    onCycleGridSize = {
+                        container.accountRepository.cycleGridSizePreset()
                     },
                     onSwitchAccount = {
                         currentRoute = ScreenRoute.AccountSelector
@@ -152,6 +173,7 @@ private fun ImmichTvRoot(container: AppContainer) {
                 assets = route.assets,
                 initialIndex = route.index,
                 defaultVideoLoop = defaultVideoLoop,
+                defaultShuffle = route.forceShuffle || defaultShuffle,
                 imageLoader = imageLoader,
                 videoDataSourceFactory = videoDataSourceFactory,
                 onClose = {

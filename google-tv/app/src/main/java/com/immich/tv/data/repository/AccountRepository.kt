@@ -6,6 +6,7 @@ import com.immich.tv.data.remote.ImmichClientFactory
 import com.immich.tv.data.remote.dto.LoginRequest
 import com.immich.tv.domain.model.AccountProfile
 import com.immich.tv.domain.model.AuthType
+import com.immich.tv.domain.model.GridSizePreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -17,6 +18,8 @@ class AccountRepository(
 ) {
     val accounts: StateFlow<List<AccountProfile>> = storage.accounts
     val defaultVideoLoop: StateFlow<Boolean> = storage.defaultVideoLoop
+    val defaultShuffle: StateFlow<Boolean> = storage.defaultShuffle
+    val gridSizePreset: StateFlow<GridSizePreset> = storage.gridSizePreset
 
     val activeAccount: Flow<AccountProfile?> = combine(
         storage.accounts,
@@ -153,6 +156,14 @@ class AccountRepository(
 
     fun setDefaultVideoLoop(enabled: Boolean) {
         storage.setDefaultVideoLoop(enabled)
+    }
+
+    fun setDefaultShuffle(enabled: Boolean) {
+        storage.setDefaultShuffle(enabled)
+    }
+
+    fun cycleGridSizePreset() {
+        storage.setGridSizePreset(storage.gridSizePreset.value.next())
     }
 
     private fun normalizeServerUrl(raw: String): String {

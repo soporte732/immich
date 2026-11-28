@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.immich.tv.domain.model.AccountProfile
+import com.immich.tv.domain.model.GridSizePreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,14 @@ class AccountStorage(context: Context) {
 
     private val _defaultVideoLoop = MutableStateFlow(prefs.getBoolean(KEY_DEFAULT_VIDEO_LOOP, true))
     val defaultVideoLoop: StateFlow<Boolean> = _defaultVideoLoop.asStateFlow()
+
+    private val _defaultShuffle = MutableStateFlow(prefs.getBoolean(KEY_DEFAULT_SHUFFLE, false))
+    val defaultShuffle: StateFlow<Boolean> = _defaultShuffle.asStateFlow()
+
+    private val _gridSizePreset = MutableStateFlow(
+        GridSizePreset.fromOrdinal(prefs.getInt(KEY_GRID_SIZE_PRESET, GridSizePreset.MEDIUM.ordinal))
+    )
+    val gridSizePreset: StateFlow<GridSizePreset> = _gridSizePreset.asStateFlow()
 
     private fun createSecurePrefs(context: Context): SharedPreferences {
         return try {
@@ -83,6 +92,24 @@ class AccountStorage(context: Context) {
     fun setDefaultVideoLoop(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DEFAULT_VIDEO_LOOP, enabled).apply()
         _defaultVideoLoop.value = enabled
+        if (enabled && _defaultShuffle.value) {
+            prefs.edit().putBoolean(KEY_DEFAULT_SHUFFLE, false).apply()
+            _defaultShuffle.value = false
+        }
+    }
+
+    fun setDefaultShuffle(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DEFAULT_SHUFFLE, enabled).apply()
+        _defaultShuffle.value = enabled
+        if (enabled && _defaultVideoLoop.value) {
+            prefs.edit().putBoolean(KEY_DEFAULT_VIDEO_LOOP, false).apply()
+            _defaultVideoLoop.value = false
+        }
+    }
+
+    fun setGridSizePreset(preset: GridSizePreset) {
+        prefs.edit().putInt(KEY_GRID_SIZE_PRESET, preset.ordinal).apply()
+        _gridSizePreset.value = preset
     }
 
     companion object {
@@ -91,5 +118,7 @@ class AccountStorage(context: Context) {
         private const val KEY_ACCOUNTS = "accounts_json"
         private const val KEY_ACTIVE_ACCOUNT = "active_account_id"
         private const val KEY_DEFAULT_VIDEO_LOOP = "default_video_loop"
+        private const val KEY_DEFAULT_SHUFFLE = "default_shuffle"
+        private const val KEY_GRID_SIZE_PRESET = "grid_size_preset"
     }
 }
