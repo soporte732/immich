@@ -6,9 +6,11 @@ import 'package:http/http.dart' as http;
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/infrastructure/repositories/network.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
+import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/services/auth.service.dart';
 import 'package:immich_mobile/services/background_upload.service.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
@@ -369,9 +371,14 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
     final authService = _ref.read(authServiceProvider);
     await authService.clearLocalData();
 
-    // 5. Point API client to target server & persist target token
+    // 5. Point API client & native OkHttp headers to target server + token
     await authService.validateServerUrl(target.serverUrl);
     await Store.put(StoreKey.accessToken, target.accessToken);
+    await NetworkRepository.setHeaders(
+      ApiService.getRequestHeaders(),
+      ApiService.getServerUrls(),
+      token: target.accessToken,
+    );
     await _ref.read(apiServiceProvider).updateHeaders();
 
     // 6. Restore backup ONLY if switching back to the designated backup account
