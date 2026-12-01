@@ -1,12 +1,12 @@
-import 'dart:async';
-
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
-import 'package:immich_mobile/providers/server_info.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/user.provider.dart';
+import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/multi_account.service.dart';
@@ -81,28 +81,23 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
     try {
       ref.read(websocketProvider.notifier).disconnect();
       await ref.read(multiAccountProvider.notifier).switchToAccount(target);
-      invalidateAllApiRepositoryProviders(ref);
-      ref.read(websocketProvider.notifier).connect();
-      unawaited(ref.read(serverInfoProvider.notifier).getServerInfo());
 
-      final syncManager = ref.read(backgroundSyncProvider);
-      unawaited(
-        Future.wait([
-          syncManager.syncLocal(full: true),
-          syncManager.syncRemote(),
-        ]),
-      );
+      // Invalidate all API & user providers BEFORE SplashScreenRoute boots the new session
+      invalidateAllApiRepositoryProviders(ref);
+      ref.invalidate(userServiceProvider);
+      ref.invalidate(currentUserProvider);
+      ref.invalidate(authProvider);
+      ref.invalidate(backgroundSyncProvider);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Cambiaste a ${target.displayName}')),
-        );
-        await context.router.replaceAll([const TabShellRoute()]);
+        final rootRouter = context.router.root;
+        Navigator.of(context).pop();
+        await rootRouter.replaceAll([const SplashScreenRoute()]);
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al cambiar de cuenta: $e')),
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
         );
       }
     } finally {

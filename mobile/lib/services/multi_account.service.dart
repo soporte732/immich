@@ -7,8 +7,7 @@ import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
-import 'package:immich_mobile/providers/auth.provider.dart';
-import 'package:immich_mobile/providers/background_sync.provider.dart';
+import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/services/auth.service.dart';
 import 'package:immich_mobile/services/background_upload.service.dart';
@@ -333,33 +332,49 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
   }
 
   Future<void> switchToAccount(SavedAccount target) async {
+    // 1. Pre-flight check BEFORE clearing local data: verify target server & token are valid
+    final checkRes = await http
+        .get(
+          Uri.parse('${target.serverEndpoint}/users/me'),
+          headers: {
+            'Authorization': 'Bearer ${target.accessToken}',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 12));
+
+    if (checkRes.statusCode == 401 || checkRes.statusCode == 403) {
+      throw Exception('La sesión de "${target.displayName}" expiró. Elimínala y vuelve a agregarla.');
+    }
+    if (checkRes.statusCode < 200 || checkRes.statusCode >= 300) {
+      throw Exception('No se pudo conectar con ${target.serverUrl} (HTTP ${checkRes.statusCode}).');
+    }
+
     final currentUser = Store.tryGet(StoreKey.currentUser);
     final currentEndpoint = Store.tryGet(StoreKey.serverEndpoint);
     final currentAcc = state.activeAccount(userId: currentUser?.id, serverEndpoint: currentEndpoint);
 
-    // If leaving the backup account, remember whether backup was enabled
+    // 2. If leaving the backup account, remember whether backup was enabled
     if (currentAcc != null && currentAcc.isBackupAccount) {
       final wasEnabled = _ref.read(appConfigProvider).backup.enabled;
       await _secureStorage.write(_kPrimaryBackupWasEnabledKey, wasEnabled ? '1' : '0');
     }
 
-    // Always pause/cancel active uploads before switching
+    // 3. Always pause/cancel active uploads before switching
     await _ref.read(backgroundUploadServiceProvider).cancel();
     _ref.read(foregroundUploadServiceProvider).cancel();
     await SettingsRepository.instance.write(SettingsKey.backupEnabled, false);
 
-    // Clear previous account's local sync database & auth cache
+    // 4. Clear previous account's local sync database & auth cache
     final authService = _ref.read(authServiceProvider);
     await authService.clearLocalData();
 
-    // Point API client to target server & authenticate with saved token
+    // 5. Point API client to target server & persist target token
     await authService.validateServerUrl(target.serverUrl);
-    final ok = await _ref.read(authProvider.notifier).saveAuthInfo(accessToken: target.accessToken);
-    if (!ok) {
-      throw Exception('La sesión de "${target.displayName}" expiró. Elimínala y vuelve a agregarla.');
-    }
+    await Store.put(StoreKey.accessToken, target.accessToken);
+    await _ref.read(apiServiceProvider).updateHeaders();
 
-    // Restore backup ONLY if switching back to the designated backup account
+    // 6. Restore backup ONLY if switching back to the designated backup account
     if (target.isBackupAccount) {
       final prev = await _secureStorage.read(_kPrimaryBackupWasEnabledKey);
       if (prev == '1') {
