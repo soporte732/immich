@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -59,10 +60,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Button
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -323,6 +326,7 @@ private fun VideoPlayerView(
 
     val containerFocus = remember { FocusRequester() }
     val playButtonFocus = remember { FocusRequester() }
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
 
     val exoPlayer = remember(context, dataSourceFactory) {
         ExoPlayer.Builder(context)
@@ -332,6 +336,8 @@ private fun VideoPlayerView(
 
     LaunchedEffect(asset.id) {
         triedFallbackOriginal = false
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
         exoPlayer.repeatMode = if (isLoopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         exoPlayer.setMediaItem(MediaItem.fromUri(asset.videoPlaybackUrl))
         exoPlayer.prepare()
@@ -348,6 +354,13 @@ private fun VideoPlayerView(
                 isPlaying = playing
             }
 
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                playerViewRef?.post {
+                    playerViewRef?.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    playerViewRef?.requestLayout()
+                }
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED && currentShuffleEnabled && currentHasNext) {
                     currentOnNext()
@@ -357,6 +370,8 @@ private fun VideoPlayerView(
             override fun onPlayerError(error: PlaybackException) {
                 if (!triedFallbackOriginal) {
                     triedFallbackOriginal = true
+                    exoPlayer.stop()
+                    exoPlayer.clearMediaItems()
                     exoPlayer.setMediaItem(MediaItem.fromUri(asset.originalUrl))
                     exoPlayer.prepare()
                     exoPlayer.playWhenReady = true
@@ -453,22 +468,35 @@ private fun VideoPlayerView(
                 false
             }
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    player = exoPlayer
-                    useController = false
-                    keepScreenOn = true
-                    isFocusable = false
-                    isFocusableInTouchMode = false
-                }
-            },
-            update = { view ->
-                view.player = exoPlayer
-                view.keepScreenOn = isPlaying
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+        key(asset.id) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        player = exoPlayer
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        setKeepContentOnPlayerReset(false)
+                        keepScreenOn = true
+                        isFocusable = false
+                        isFocusableInTouchMode = false
+                        playerViewRef = this
+                    }
+                },
+                update = { view ->
+                    playerViewRef = view
+                    view.player = exoPlayer
+                    view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    view.keepScreenOn = isPlaying
+                },
+                onRelease = { view ->
+                    view.player = null
+                    if (playerViewRef === view) {
+                        playerViewRef = null
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         // Indicador discreto cuando Loop o Aleatorio están activos y los controles están ocultos
         if ((isLoopEnabled || isShuffleEnabled) && !showControls) {

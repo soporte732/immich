@@ -43,8 +43,31 @@ jobs:
           dart run bin/generate_keys.dart
           ls pigeon/*.dart | xargs -n1 -P4 -I{} dart run pigeon --input {}
 
+      - name: Decode fixed signing keystore (if configured)
+        env:
+          MOBILE_KEYSTORE_BASE64: ${{ secrets.MOBILE_KEYSTORE_BASE64 }}
+          TV_KEYSTORE_BASE64: ${{ secrets.TV_KEYSTORE_BASE64 }}
+        run: |
+          KEYSTORE_B64="${MOBILE_KEYSTORE_BASE64:-$TV_KEYSTORE_BASE64}"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/mobile/android/key.jks"
+          fi
+
       - name: Build Android APK
-        run: flutter build apk --release
+        env:
+          MOBILE_KEYSTORE_PASSWORD: ${{ secrets.MOBILE_KEYSTORE_PASSWORD }}
+          MOBILE_KEY_ALIAS: ${{ secrets.MOBILE_KEY_ALIAS }}
+          MOBILE_KEY_PASSWORD: ${{ secrets.MOBILE_KEY_PASSWORD }}
+          TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+          TV_KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
+        run: |
+          if [ -f "$GITHUB_WORKSPACE/mobile/android/key.jks" ]; then
+            export ANDROID_STORE_PASSWORD="${MOBILE_KEYSTORE_PASSWORD:-$TV_KEYSTORE_PASSWORD}"
+            export ANDROID_KEY_PASSWORD="${MOBILE_KEY_PASSWORD:-${TV_KEY_PASSWORD:-$ANDROID_STORE_PASSWORD}}"
+            export ALIAS="${MOBILE_KEY_ALIAS:-${TV_KEY_ALIAS:-immich-tv}}"
+          fi
+          flutter build apk --release
 
       - name: Copy APK with friendly name
         run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/immich-mobile-android.apk
