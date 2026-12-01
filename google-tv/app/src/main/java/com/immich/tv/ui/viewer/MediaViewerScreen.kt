@@ -101,6 +101,7 @@ fun MediaViewerScreen(
     var currentIndex by remember { mutableIntStateOf(initialIndex.coerceIn(0, assets.lastIndex)) }
     var isShuffleEnabled by remember { mutableStateOf(defaultShuffle) }
     var isLoopEnabled by remember { mutableStateOf(if (defaultShuffle) false else defaultVideoLoop) }
+    var showControls by remember { mutableStateOf(!defaultShuffle) }
     val shuffleHistory = remember { mutableStateListOf<Int>() }
 
     val currentAsset = assets[currentIndex]
@@ -118,6 +119,7 @@ fun MediaViewerScreen(
                 shuffleHistory.removeAt(0)
             }
             shuffleHistory.add(currentIndex)
+            showControls = false
             currentIndex = nextIdx
         } else if (currentIndex < assets.lastIndex) {
             currentIndex++
@@ -126,6 +128,7 @@ fun MediaViewerScreen(
 
     fun goPrevious() {
         if (isShuffleEnabled && shuffleHistory.isNotEmpty()) {
+            showControls = false
             currentIndex = shuffleHistory.removeAt(shuffleHistory.lastIndex)
         } else if (currentIndex > 0) {
             currentIndex--
@@ -133,7 +136,11 @@ fun MediaViewerScreen(
     }
 
     BackHandler {
-        onClose()
+        if (showControls) {
+            showControls = false
+        } else {
+            onClose()
+        }
     }
 
     // El reproductor siempre usa tema oscuro cinematográfico para máximo contraste sobre video/foto
@@ -144,6 +151,8 @@ fun MediaViewerScreen(
                 indexLabel = "${currentIndex + 1} / ${assets.size}",
                 isLoopEnabled = isLoopEnabled,
                 isShuffleEnabled = isShuffleEnabled,
+                showControls = showControls,
+                onShowControlsChange = { showControls = it },
                 onToggleLoop = {
                     val next = !isLoopEnabled
                     isLoopEnabled = next
@@ -166,6 +175,8 @@ fun MediaViewerScreen(
                 asset = currentAsset,
                 indexLabel = "${currentIndex + 1} / ${assets.size}",
                 isShuffleEnabled = isShuffleEnabled,
+                showOverlay = showControls,
+                onShowOverlayChange = { showControls = it },
                 imageLoader = imageLoader,
                 hasPrevious = hasPrevious,
                 hasNext = hasNext,
@@ -183,6 +194,8 @@ private fun PhotoViewerView(
     asset: MediaAsset,
     indexLabel: String,
     isShuffleEnabled: Boolean,
+    showOverlay: Boolean,
+    onShowOverlayChange: (Boolean) -> Unit,
     imageLoader: ImageLoader,
     hasPrevious: Boolean,
     hasNext: Boolean,
@@ -190,7 +203,6 @@ private fun PhotoViewerView(
     onNext: () -> Unit,
     onClose: () -> Unit
 ) {
-    var showOverlay by remember { mutableStateOf(true) }
     val focusRequester = remember { FocusRequester() }
     val currentOnNext by rememberUpdatedState(onNext)
 
@@ -204,12 +216,12 @@ private fun PhotoViewerView(
     LaunchedEffect(asset.id, showOverlay) {
         if (showOverlay) {
             delay(3500)
-            showOverlay = false
+            onShowOverlayChange(false)
         }
     }
 
     LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
+        runCatching { focusRequester.requestFocus() }
     }
 
     Box(
@@ -229,12 +241,20 @@ private fun PhotoViewerView(
                             if (hasNext) onNext()
                             true
                         }
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                            showOverlay = !showOverlay
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER,
+                        KeyEvent.KEYCODE_DPAD_UP,
+                        KeyEvent.KEYCODE_DPAD_DOWN,
+                        KeyEvent.KEYCODE_MENU -> {
+                            onShowOverlayChange(!showOverlay)
                             true
                         }
                         KeyEvent.KEYCODE_BACK -> {
-                            onClose()
+                            if (showOverlay) {
+                                onShowOverlayChange(false)
+                            } else {
+                                onClose()
+                            }
                             true
                         }
                         else -> false
@@ -303,6 +323,8 @@ private fun VideoPlayerView(
     indexLabel: String,
     isLoopEnabled: Boolean,
     isShuffleEnabled: Boolean,
+    showControls: Boolean,
+    onShowControlsChange: (Boolean) -> Unit,
     onToggleLoop: () -> Unit,
     onToggleShuffle: () -> Unit,
     dataSourceFactory: OkHttpDataSource.Factory,
@@ -314,7 +336,6 @@ private fun VideoPlayerView(
 ) {
     val context = LocalContext.current
     var isPlaying by remember { mutableStateOf(true) }
-    var showControls by remember { mutableStateOf(true) }
     var controlsTrigger by remember { mutableIntStateOf(0) }
     var triedFallbackOriginal by remember(asset.id) { mutableStateOf(false) }
     var currentPosMs by remember(asset.id) { mutableLongStateOf(0L) }
@@ -410,7 +431,7 @@ private fun VideoPlayerView(
     LaunchedEffect(showControls, controlsTrigger) {
         if (showControls) {
             delay(5000)
-            showControls = false
+            onShowControlsChange(false)
         }
     }
 
@@ -424,7 +445,11 @@ private fun VideoPlayerView(
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
                     val code = keyEvent.nativeKeyEvent.keyCode
                     if (code == KeyEvent.KEYCODE_BACK) {
-                        onClose()
+                        if (showControls) {
+                            onShowControlsChange(false)
+                        } else {
+                            onClose()
+                        }
                         return@onPreviewKeyEvent true
                     }
                     if (code == KeyEvent.KEYCODE_MEDIA_NEXT) {
@@ -437,7 +462,7 @@ private fun VideoPlayerView(
                     }
                     if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
                         if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                        showControls = true
+                        onShowControlsChange(true)
                         controlsTrigger++
                         return@onPreviewKeyEvent true
                     }
@@ -456,7 +481,7 @@ private fun VideoPlayerView(
                             KeyEvent.KEYCODE_DPAD_UP,
                             KeyEvent.KEYCODE_DPAD_DOWN,
                             KeyEvent.KEYCODE_MENU -> {
-                                showControls = true
+                                onShowControlsChange(true)
                                 controlsTrigger++
                                 return@onPreviewKeyEvent true
                             }
