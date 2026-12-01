@@ -23,7 +23,8 @@ data class AccountProfile(
     val videoLoopEnabled: Boolean = true,
     val shuffleEnabled: Boolean = false,
     val gridSizeOrdinal: Int = GridSizePreset.MEDIUM.ordinal,
-    val lightModeEnabled: Boolean = false
+    val lightModeEnabled: Boolean = false,
+    val autoLockEnabled: Boolean = true
 ) {
     val normalizedBaseUrl: String
         get() = serverUrl.trim().trimEnd('/')

@@ -368,9 +368,6 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
     } else {
       await SettingsRepository.instance.write(SettingsKey.backupEnabled, false);
     }
-
-    // Trigger remote sync for the newly active account
-    await _ref.read(backgroundSyncProvider).syncRemote();
   }
 
   Future<void> removeAccount(SavedAccount target) async {

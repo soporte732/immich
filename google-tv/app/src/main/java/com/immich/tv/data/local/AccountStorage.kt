@@ -38,6 +38,9 @@ class AccountStorage(context: Context) {
     private val _lightMode = MutableStateFlow(prefs.getBoolean(KEY_LIGHT_MODE, false))
     val lightMode: StateFlow<Boolean> = _lightMode.asStateFlow()
 
+    private val _autoLockEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_LOCK, true))
+    val autoLockEnabled: StateFlow<Boolean> = _autoLockEnabled.asStateFlow()
+
     private fun createSecurePrefs(context: Context): SharedPreferences {
         return try {
             val masterKey = MasterKey.Builder(context)
@@ -101,11 +104,13 @@ class AccountStorage(context: Context) {
             .putBoolean(KEY_DEFAULT_SHUFFLE, account.shuffleEnabled)
             .putInt(KEY_GRID_SIZE_PRESET, grid.ordinal)
             .putBoolean(KEY_LIGHT_MODE, account.lightModeEnabled)
+            .putBoolean(KEY_AUTO_LOCK, account.autoLockEnabled)
             .apply()
         _defaultVideoLoop.value = account.videoLoopEnabled
         _defaultShuffle.value = account.shuffleEnabled
         _gridSizePreset.value = grid
         _lightMode.value = account.lightModeEnabled
+        _autoLockEnabled.value = account.autoLockEnabled
     }
 
     private fun updateActiveAccountPrefs(transform: (AccountProfile) -> AccountProfile) {
@@ -156,6 +161,14 @@ class AccountStorage(context: Context) {
         }
     }
 
+    fun setAutoLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_LOCK, enabled).apply()
+        _autoLockEnabled.value = enabled
+        updateActiveAccountPrefs {
+            it.copy(autoLockEnabled = enabled)
+        }
+    }
+
     companion object {
         private const val PREFS_NAME = "immich_tv_secure_accounts"
         private const val PREFS_FALLBACK_NAME = "immich_tv_accounts_fallback"
@@ -165,5 +178,6 @@ class AccountStorage(context: Context) {
         private const val KEY_DEFAULT_SHUFFLE = "default_shuffle"
         private const val KEY_GRID_SIZE_PRESET = "grid_size_preset"
         private const val KEY_LIGHT_MODE = "light_mode"
+        private const val KEY_AUTO_LOCK = "auto_lock_enabled"
     }
 }

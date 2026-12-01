@@ -1,6 +1,8 @@
 package com.immich.tv
 
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -19,8 +21,12 @@ import com.immich.tv.ui.gallery.GalleryController
 import com.immich.tv.ui.gallery.GalleryScreen
 import com.immich.tv.ui.theme.ImmichTvTheme
 import com.immich.tv.ui.viewer.MediaViewerScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlin.random.Random
+
+private const val INACTIVITY_LOCK_MS = 5 * 60 * 1000L
 
 private sealed interface ScreenRoute {
     data object AccountSelector : ScreenRoute
@@ -30,20 +36,40 @@ private sealed interface ScreenRoute {
 }
 
 class MainActivity : ComponentActivity() {
+    private val lastInteractionMs = MutableStateFlow(System.currentTimeMillis())
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        lastInteractionMs.value = System.currentTimeMillis()
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+        lastInteractionMs.value = System.currentTimeMillis()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val container = (application as ImmichTvApp).container
         setContent {
             val lightMode by container.accountRepository.lightMode.collectAsState()
             ImmichTvTheme(lightMode = lightMode) {
-                ImmichTvRoot(container = container, lightMode = lightMode)
+                ImmichTvRoot(
+                    container = container,
+                    lightMode = lightMode,
+                    lastInteractionMs = lastInteractionMs
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ImmichTvRoot(container: AppContainer, lightMode: Boolean) {
+private fun ImmichTvRoot(
+    container: AppContainer,
+    lightMode: Boolean,
+    lastInteractionMs: MutableStateFlow<Long>
+) {
     val accounts by container.accountRepository.accounts.collectAsState()
     val activeAccount by container.accountRepository.activeAccount.collectAsState(
         initial = container.accountRepository.getActiveAccountSnapshot()
@@ -51,6 +77,7 @@ private fun ImmichTvRoot(container: AppContainer, lightMode: Boolean) {
     val defaultVideoLoop by container.accountRepository.defaultVideoLoop.collectAsState()
     val defaultShuffle by container.accountRepository.defaultShuffle.collectAsState()
     val gridSize by container.accountRepository.gridSizePreset.collectAsState()
+    val autoLockEnabled by container.accountRepository.autoLockEnabled.collectAsState()
 
     val initialVisible = remember { accounts.filterNot { it.isHidden } }
     var currentRoute by remember {
@@ -77,6 +104,23 @@ private fun ImmichTvRoot(container: AppContainer, lightMode: Boolean) {
         val acc = activeAccount
         if (acc != null) {
             galleryController.bindAccount(acc)
+        }
+    }
+
+    // Bloqueo automático tras 5 minutos de inactividad en cuentas con PIN
+    LaunchedEffect(currentRoute, activeAccount?.id, activeAccount?.hasPin, autoLockEnabled) {
+        val needsLock = (currentRoute is ScreenRoute.Gallery || currentRoute is ScreenRoute.Viewer) &&
+            activeAccount?.hasPin == true &&
+            autoLockEnabled
+        if (needsLock) {
+            lastInteractionMs.value = System.currentTimeMillis()
+            while (true) {
+                delay(5_000L)
+                if (System.currentTimeMillis() - lastInteractionMs.value >= INACTIVITY_LOCK_MS) {
+                    currentRoute = ScreenRoute.AccountSelector
+                    break
+                }
+            }
         }
     }
 
@@ -139,6 +183,7 @@ private fun ImmichTvRoot(container: AppContainer, lightMode: Boolean) {
                     defaultShuffle = defaultShuffle,
                     gridSize = gridSize,
                     lightMode = lightMode,
+                    autoLockEnabled = autoLockEnabled,
                     onSelectTab = galleryController::selectTab,
                     onOpenAlbum = galleryController::openAlbum,
                     onCloseAlbum = galleryController::closeAlbum,
@@ -168,6 +213,9 @@ private fun ImmichTvRoot(container: AppContainer, lightMode: Boolean) {
                     },
                     onToggleLightMode = {
                         container.accountRepository.setLightMode(!lightMode)
+                    },
+                    onToggleAutoLock = {
+                        container.accountRepository.setAutoLockEnabled(!autoLockEnabled)
                     },
                     onSwitchAccount = {
                         currentRoute = ScreenRoute.AccountSelector

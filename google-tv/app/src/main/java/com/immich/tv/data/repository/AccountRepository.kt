@@ -21,6 +21,7 @@ class AccountRepository(
     val defaultShuffle: StateFlow<Boolean> = storage.defaultShuffle
     val gridSizePreset: StateFlow<GridSizePreset> = storage.gridSizePreset
     val lightMode: StateFlow<Boolean> = storage.lightMode
+    val autoLockEnabled: StateFlow<Boolean> = storage.autoLockEnabled
 
     val activeAccount: Flow<AccountProfile?> = combine(
         storage.accounts,
@@ -177,6 +178,10 @@ class AccountRepository(
 
     fun setLightMode(enabled: Boolean) {
         storage.setLightMode(enabled)
+    }
+
+    fun setAutoLockEnabled(enabled: Boolean) {
+        storage.setAutoLockEnabled(enabled)
     }
 
     private fun normalizeServerUrl(raw: String): String {

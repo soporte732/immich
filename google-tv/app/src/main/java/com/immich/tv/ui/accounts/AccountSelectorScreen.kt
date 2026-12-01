@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +51,7 @@ import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import com.immich.tv.domain.model.AccountProfile
 import com.immich.tv.ui.theme.ImmichColors
+import kotlinx.coroutines.delay
 
 private sealed interface PinPromptState {
     data class Unlock(val account: AccountProfile, val error: String? = null) : PinPromptState
@@ -78,6 +82,15 @@ fun AccountSelectorScreen(
             accounts.filter { it.isHidden }
         } else {
             accounts.filterNot { it.isHidden }
+        }
+    }
+
+    val firstItemFocus = remember { FocusRequester() }
+
+    LaunchedEffect(showingHidden, displayedAccounts.firstOrNull()?.id, pinPrompt == null) {
+        if (pinPrompt == null) {
+            delay(100)
+            runCatching { firstItemFocus.requestFocus() }
         }
     }
 
@@ -119,8 +132,18 @@ fun AccountSelectorScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items(displayedAccounts, key = { it.id }) { account ->
+                itemsIndexed(displayedAccounts, key = { _, acc -> acc.id }) { index, account ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val cardModifier = if (index == 0) {
+                            Modifier
+                                .width(230.dp)
+                                .height(220.dp)
+                                .focusRequester(firstItemFocus)
+                        } else {
+                            Modifier
+                                .width(230.dp)
+                                .height(220.dp)
+                        }
                         Card(
                             onClick = {
                                 if (account.hasPin) {
@@ -129,9 +152,7 @@ fun AccountSelectorScreen(
                                     onSelectAccount(account)
                                 }
                             },
-                            modifier = Modifier
-                                .width(230.dp)
-                                .height(220.dp)
+                            modifier = cardModifier
                         ) {
                             Column(
                                 modifier = Modifier
@@ -246,11 +267,19 @@ fun AccountSelectorScreen(
                 }
 
                 item {
-                    Card(
-                        onClick = onAddAccount,
-                        modifier = Modifier
+                    val addCardModifier = if (displayedAccounts.isEmpty()) {
+                        Modifier
                             .width(230.dp)
                             .height(220.dp)
+                            .focusRequester(firstItemFocus)
+                    } else {
+                        Modifier
+                            .width(230.dp)
+                            .height(220.dp)
+                    }
+                    Card(
+                        onClick = onAddAccount,
+                        modifier = addCardModifier
                     ) {
                         Column(
                             modifier = Modifier

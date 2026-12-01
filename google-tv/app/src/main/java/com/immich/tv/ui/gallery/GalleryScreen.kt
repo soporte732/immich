@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LockClock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoAlbum
@@ -84,6 +85,7 @@ fun GalleryScreen(
     defaultShuffle: Boolean,
     gridSize: GridSizePreset,
     lightMode: Boolean,
+    autoLockEnabled: Boolean,
     onSelectTab: (GalleryTab) -> Unit,
     onOpenAlbum: (AlbumItem) -> Unit,
     onCloseAlbum: () -> Unit,
@@ -95,6 +97,7 @@ fun GalleryScreen(
     onToggleDefaultShuffle: () -> Unit,
     onCycleGridSize: () -> Unit,
     onToggleLightMode: () -> Unit,
+    onToggleAutoLock: () -> Unit,
     onSwitchAccount: () -> Unit
 ) {
     var sidebarExpanded by remember { mutableStateOf(false) }
@@ -239,6 +242,16 @@ fun GalleryScreen(
                 expanded = sidebarExpanded,
                 onClick = onToggleLightMode
             )
+
+            if (account.hasPin) {
+                SidebarActionButton(
+                    title = if (autoLockEnabled) "Auto-PIN 5m: ON" else "Auto-PIN 5m: OFF",
+                    icon = Icons.Default.LockClock,
+                    iconTint = if (autoLockEnabled) ImmichColors.Secondary else ImmichColors.TextSecondary,
+                    expanded = sidebarExpanded,
+                    onClick = onToggleAutoLock
+                )
+            }
 
             SidebarActionButton(
                 title = "Actualizar",
