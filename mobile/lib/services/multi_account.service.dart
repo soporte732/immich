@@ -90,13 +90,18 @@ class SavedAccount {
       };
 
   factory SavedAccount.fromJson(Map<String, dynamic> json) {
+    final rawUrl = (json['serverUrl'] as String?) ?? '';
+    final rawEndpoint = (json['serverEndpoint'] as String?) ?? '';
+    final fixedEndpoint = rawEndpoint.isNotEmpty
+        ? _toApiEndpoint(rawEndpoint)
+        : (rawUrl.isNotEmpty ? _toApiEndpoint(rawUrl) : '');
     return SavedAccount(
       id: (json['id'] as String?) ?? '',
       userId: (json['userId'] as String?) ?? '',
       displayName: (json['displayName'] as String?) ?? '',
       email: (json['email'] as String?) ?? '',
-      serverUrl: (json['serverUrl'] as String?) ?? '',
-      serverEndpoint: (json['serverEndpoint'] as String?) ?? '',
+      serverUrl: rawUrl,
+      serverEndpoint: fixedEndpoint,
       accessToken: (json['accessToken'] as String?) ?? '',
       isBackupAccount: (json['isBackupAccount'] as bool?) ?? false,
       isHidden: (json['isHidden'] as bool?) ?? false,
@@ -334,10 +339,14 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
   }
 
   Future<void> switchToAccount(SavedAccount target) async {
+    final targetEndpoint = _toApiEndpoint(
+      target.serverEndpoint.isNotEmpty ? target.serverEndpoint : target.serverUrl,
+    );
+
     // 1. Pre-flight check BEFORE clearing local data: verify target server & token are valid
     final checkRes = await http
         .get(
-          Uri.parse('${target.serverEndpoint}/users/me'),
+          Uri.parse('$targetEndpoint/users/me'),
           headers: {
             'Authorization': 'Bearer ${target.accessToken}',
             'Accept': 'application/json',
@@ -371,12 +380,13 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
     final authService = _ref.read(authServiceProvider);
     await authService.clearLocalData();
 
-    // 5. Point API client & native OkHttp headers to target server + token
-    await authService.validateServerUrl(target.serverUrl);
+    // 5. Point API client & native OkHttp headers to target /api endpoint + token
+    await authService.validateServerUrl(targetEndpoint);
+    await Store.put(StoreKey.serverEndpoint, targetEndpoint);
     await Store.put(StoreKey.accessToken, target.accessToken);
     await NetworkRepository.setHeaders(
       ApiService.getRequestHeaders(),
-      ApiService.getServerUrls(),
+      [targetEndpoint],
       token: target.accessToken,
     );
     await _ref.read(apiServiceProvider).updateHeaders();
