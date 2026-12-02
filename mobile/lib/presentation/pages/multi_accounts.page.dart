@@ -82,17 +82,22 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
       ref.read(websocketProvider.notifier).disconnect();
       await ref.read(multiAccountProvider.notifier).switchToAccount(target);
 
-      // Invalidate all API & user providers BEFORE fetching the new user
+      // Invalidate all API & user providers BEFORE authenticating the new session
       invalidateAllApiRepositoryProviders(ref);
       ref.invalidate(userServiceProvider);
       ref.invalidate(currentUserProvider);
       ref.invalidate(authProvider);
       ref.invalidate(backgroundSyncProvider);
 
-      // Hydrate StoreKey.currentUser & authProvider with the new account before rebooting UI
-      final ok = await ref.read(authProvider.notifier).saveAuthInfo(accessToken: target.accessToken);
-      if (!ok) {
-        throw Exception('No se pudo cargar el perfil de "${target.displayName}".');
+      // If password is saved, use Immich's native login() for a brand-new server session + cookie;
+      // otherwise hydrate with the saved accessToken.
+      if (target.password != null && target.password!.isNotEmpty) {
+        await ref.read(authProvider.notifier).login(target.email, target.password!);
+      } else {
+        final ok = await ref.read(authProvider.notifier).saveAuthInfo(accessToken: target.accessToken);
+        if (!ok) {
+          throw Exception('No se pudo cargar el perfil de "${target.displayName}".');
+        }
       }
 
       if (mounted) {

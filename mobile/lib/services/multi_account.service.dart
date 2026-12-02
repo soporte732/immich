@@ -32,6 +32,7 @@ class SavedAccount {
     this.isHidden = false,
     this.pinHash,
     this.pinSalt,
+    this.password,
   });
 
   final String id;
@@ -45,6 +46,7 @@ class SavedAccount {
   final bool isHidden;
   final String? pinHash;
   final String? pinSalt;
+  final String? password;
 
   bool get hasPin => (pinHash?.isNotEmpty ?? false) && (pinSalt?.isNotEmpty ?? false);
 
@@ -58,6 +60,7 @@ class SavedAccount {
     bool? isHidden,
     String? pinHash,
     String? pinSalt,
+    String? password,
     bool clearPin = false,
   }) {
     return SavedAccount(
@@ -72,6 +75,7 @@ class SavedAccount {
       isHidden: isHidden ?? this.isHidden,
       pinHash: clearPin ? null : (pinHash ?? this.pinHash),
       pinSalt: clearPin ? null : (pinSalt ?? this.pinSalt),
+      password: password ?? this.password,
     );
   }
 
@@ -87,6 +91,7 @@ class SavedAccount {
         'isHidden': isHidden,
         'pinHash': pinHash,
         'pinSalt': pinSalt,
+        'password': password,
       };
 
   factory SavedAccount.fromJson(Map<String, dynamic> json) {
@@ -107,6 +112,7 @@ class SavedAccount {
       isHidden: (json['isHidden'] as bool?) ?? false,
       pinHash: json['pinHash'] as String?,
       pinSalt: json['pinSalt'] as String?,
+      password: json['password'] as String?,
     );
   }
 }
@@ -330,6 +336,7 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
       isHidden: isHidden,
       pinHash: pinHash,
       pinSalt: salt,
+      password: password,
     );
 
     final updated = [...state.accounts.where((a) => a.id != id), newAcc];

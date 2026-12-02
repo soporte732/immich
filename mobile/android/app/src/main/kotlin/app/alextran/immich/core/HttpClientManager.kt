@@ -250,6 +250,10 @@ object HttpClientManager {
 
       if (token != null) {
         val url = serverUrls.firstNotNullOfOrNull { it.toHttpUrlOrNull() } ?: return
+        cookieJar.clearAuthCookies()
+        if (initialized) {
+          runCatching { client.cache?.evictAll() }
+        }
         val expiry = System.currentTimeMillis() + COOKIE_EXPIRY_DAYS * 24 * 60 * 60 * 1000
         val values = mapOf(
           AuthCookie.ACCESS_TOKEN to token,
@@ -257,7 +261,7 @@ object HttpClientManager {
           AuthCookie.AUTH_TYPE to "password",
         )
         cookieJar.saveFromResponse(url, values.map { (cookie, value) ->
-          Cookie.Builder().name(cookie.cookieName).value(value).domain(url.host).path("/").expiresAt(expiry)
+          Cookie.Builder().name(cookie.cookieName).value(value).hostOnlyDomain(url.host).path("/").expiresAt(expiry)
             .apply {
               if (url.isHttps) secure()
               if (cookie.httpOnly) httpOnly()
@@ -437,6 +441,13 @@ object HttpClientManager {
     fun init(prefs: SharedPreferences) {
       this.prefs = prefs
       restore()
+    }
+
+    @Synchronized
+    fun clearAuthCookies() {
+      if (store.removeAll { it.name in AuthCookie.names }) {
+        persist()
+      }
     }
 
     @Synchronized
