@@ -8,6 +8,7 @@ import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/infrastructure/repositories/network.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
+import 'package:immich_mobile/infrastructure/utils/user.converter.dart';
 import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/services/api.service.dart';
@@ -15,6 +16,7 @@ import 'package:immich_mobile/services/auth.service.dart';
 import 'package:immich_mobile/services/background_upload.service.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
 import 'package:immich_mobile/services/secure_storage.service.dart';
+import 'package:openapi/api.dart';
 
 const String _kSavedAccountsKey = 'immich_custom_multi_accounts_v1';
 const String _kPrimaryBackupWasEnabledKey = 'immich_custom_primary_backup_enabled_v1';
@@ -368,6 +370,12 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
       throw Exception('No se pudo conectar con ${target.serverUrl} (HTTP ${checkRes.statusCode}).');
     }
 
+    final adminDto = UserAdminResponseDto.fromJson(jsonDecode(checkRes.body));
+    if (adminDto == null) {
+      throw Exception('Respuesta inválida del perfil en ${target.serverUrl}.');
+    }
+    final newUserDto = UserConverter.fromAdminDto(adminDto);
+
     final currentUser = Store.tryGet(StoreKey.currentUser);
     final currentEndpoint = Store.tryGet(StoreKey.serverEndpoint);
     final currentAcc = state.activeAccount(userId: currentUser?.id, serverEndpoint: currentEndpoint);
@@ -404,10 +412,12 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
       // Best-effort: older servers or transient errors shouldn't block switching
     }
 
-    // 5. Point API client & native OkHttp headers to target /api endpoint + token
+    // 5. Point API client & native OkHttp headers to target /api endpoint + token,
+    //    and write StoreKey.currentUser immediately so CurrentUserProvider & Timeline never see null/stale user!
     await authService.validateServerUrl(targetEndpoint);
     await Store.put(StoreKey.serverEndpoint, targetEndpoint);
     await Store.put(StoreKey.accessToken, target.accessToken);
+    await Store.put(StoreKey.currentUser, newUserDto);
     await NetworkRepository.setHeaders(
       ApiService.getRequestHeaders(),
       [targetEndpoint],
