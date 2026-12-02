@@ -259,9 +259,10 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
         list = [...list, acc];
         await _persist(list);
       } else {
-        // Keep token & name fresh
+        // Keep token fresh ONLY if it doesn't belong to another saved account
         final existing = list[idx];
-        if (existing.accessToken != accessToken) {
+        final tokenBelongsToOther = list.any((a) => a.id != existing.id && a.accessToken == accessToken);
+        if (existing.accessToken != accessToken && !tokenBelongsToOther) {
           list = [
             for (var i = 0; i < list.length; i++)
               if (i == idx) existing.copyWith(accessToken: accessToken) else list[i],
@@ -349,34 +350,108 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
     return newAcc;
   }
 
+  Future<SavedAccount?> _reloginWithStoredPassword(SavedAccount target, String targetEndpoint) async {
+    final pwd = target.password;
+    if (pwd == null || pwd.isEmpty || target.email.isEmpty) return null;
+    _log.info('Re-authenticating ${target.email} at $targetEndpoint using stored credentials');
+    final loginRes = await http
+        .post(
+          Uri.parse('$targetEndpoint/auth/login'),
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+          body: jsonEncode({'email': target.email.trim(), 'password': pwd}),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (loginRes.statusCode < 200 || loginRes.statusCode >= 300) {
+      return null;
+    }
+    final data = jsonDecode(loginRes.body) as Map<String, dynamic>;
+    final freshToken = (data['accessToken'] as String?) ?? '';
+    final returnedUserId = (data['userId'] as String?) ?? '';
+    if (freshToken.isEmpty || (returnedUserId.isNotEmpty && returnedUserId != target.userId)) {
+      return null;
+    }
+    final refreshed = target.copyWith(accessToken: freshToken);
+    final updated = [
+      for (final acc in state.accounts)
+        if (acc.id == target.id) refreshed else acc,
+    ];
+    await _persist(updated);
+    state = MultiAccountState(accounts: updated, loaded: true);
+    return refreshed;
+  }
+
   Future<void> switchToAccount(SavedAccount target) async {
     final targetEndpoint = _toApiEndpoint(
       target.serverEndpoint.isNotEmpty ? target.serverEndpoint : target.serverUrl,
     );
     _log.info('Switching to ${target.displayName} (${target.email}, id=${target.userId}) at $targetEndpoint');
 
+    var effectiveTarget = target;
+
     // 1. Pre-flight check BEFORE clearing local data: verify target server & token are valid
-    final checkRes = await http
+    var checkRes = await http
         .get(
           Uri.parse('$targetEndpoint/users/me'),
           headers: {
-            'Authorization': 'Bearer ${target.accessToken}',
+            'Authorization': 'Bearer ${effectiveTarget.accessToken}',
             'Accept': 'application/json',
           },
         )
         .timeout(const Duration(seconds: 12));
 
     _log.info('Pre-flight GET /users/me status=${checkRes.statusCode}');
-    if (checkRes.statusCode == 401 || checkRes.statusCode == 403) {
-      throw Exception('La sesión de "${target.displayName}" expiró. Elimínala y vuelve a agregarla.');
-    }
-    if (checkRes.statusCode < 200 || checkRes.statusCode >= 300) {
-      throw Exception('No se pudo conectar con ${target.serverUrl} (HTTP ${checkRes.statusCode}).');
+
+    UserAdminResponseDto? adminDto;
+    if (checkRes.statusCode >= 200 && checkRes.statusCode < 300) {
+      adminDto = UserAdminResponseDto.fromJson(jsonDecode(checkRes.body));
     }
 
-    final adminDto = UserAdminResponseDto.fromJson(jsonDecode(checkRes.body));
+    // Detect expired token OR token belonging to a different user (stale/mismatched session)
+    final isUnauthorized = checkRes.statusCode == 401 || checkRes.statusCode == 403;
+    final isWrongUser = adminDto != null && effectiveTarget.userId.isNotEmpty && adminDto.id != effectiveTarget.userId;
+
+    if (isUnauthorized || isWrongUser) {
+      if (isWrongUser) {
+        _log.warning(
+          'Token mismatch for ${effectiveTarget.email}: expected id=${effectiveTarget.userId}, '
+          'got ${adminDto.email} (id=${adminDto.id}). Attempting re-login.',
+        );
+      }
+      final refreshed = await _reloginWithStoredPassword(effectiveTarget, targetEndpoint);
+      if (refreshed == null) {
+        throw Exception(
+          isWrongUser
+              ? 'El token guardado de "${effectiveTarget.displayName}" corresponde a otra cuenta (${adminDto.email}). Elimina esta cuenta de la lista y vuelve a agregarla.'
+              : 'La sesión de "${effectiveTarget.displayName}" expiró. Elimínala y vuelve a agregarla.',
+        );
+      }
+      effectiveTarget = refreshed;
+      checkRes = await http
+          .get(
+            Uri.parse('$targetEndpoint/users/me'),
+            headers: {
+              'Authorization': 'Bearer ${effectiveTarget.accessToken}',
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 12));
+      _log.info('Post-relogin GET /users/me status=${checkRes.statusCode}');
+      if (checkRes.statusCode < 200 || checkRes.statusCode >= 300) {
+        throw Exception('No se pudo validar la sesión renovada de "${effectiveTarget.displayName}".');
+      }
+      adminDto = UserAdminResponseDto.fromJson(jsonDecode(checkRes.body));
+    } else if (checkRes.statusCode < 200 || checkRes.statusCode >= 300) {
+      throw Exception('No se pudo conectar con ${effectiveTarget.serverUrl} (HTTP ${checkRes.statusCode}).');
+    }
+
     if (adminDto == null) {
-      throw Exception('Respuesta inválida del perfil en ${target.serverUrl}.');
+      throw Exception('Respuesta inválida del perfil en ${effectiveTarget.serverUrl}.');
+    }
+    if (effectiveTarget.userId.isNotEmpty && adminDto.id != effectiveTarget.userId) {
+      throw Exception(
+        'La cuenta verificada (${adminDto.email}) no coincide con "${effectiveTarget.displayName}". '
+        'Elimínala y vuelve a agregarla.',
+      );
     }
     final newUserDto = UserConverter.fromAdminDto(adminDto);
     _log.info('Pre-flight verified user: ${newUserDto.email} (id=${newUserDto.id})');
@@ -406,7 +481,7 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
           .delete(
             Uri.parse('$targetEndpoint/sync/ack'),
             headers: {
-              'Authorization': 'Bearer ${target.accessToken}',
+              'Authorization': 'Bearer ${effectiveTarget.accessToken}',
               'Content-Type': 'application/json',
               'Accept': 'application/json',
             },
@@ -422,12 +497,12 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
     //    and write StoreKey.currentUser immediately so CurrentUserProvider & Timeline never see null/stale user!
     await Store.put(StoreKey.serverUrl, targetEndpoint);
     await Store.put(StoreKey.serverEndpoint, targetEndpoint);
-    await Store.put(StoreKey.accessToken, target.accessToken);
+    await Store.put(StoreKey.accessToken, effectiveTarget.accessToken);
     await Store.put(StoreKey.currentUser, newUserDto);
     await NetworkRepository.setHeaders(
       ApiService.getRequestHeaders(),
       [targetEndpoint],
-      token: target.accessToken,
+      token: effectiveTarget.accessToken,
     );
     await authService.validateServerUrl(targetEndpoint);
     await _ref.read(apiServiceProvider).updateHeaders();
@@ -449,7 +524,7 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
     }
 
     // 6. Restore backup ONLY if switching back to the designated backup account
-    if (target.isBackupAccount) {
+    if (effectiveTarget.isBackupAccount) {
       final prev = await _secureStorage.read(_kPrimaryBackupWasEnabledKey);
       if (prev == '1') {
         await SettingsRepository.instance.write(SettingsKey.backupEnabled, true);
