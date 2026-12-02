@@ -380,6 +380,23 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
     final authService = _ref.read(authServiceProvider);
     await authService.clearLocalData();
 
+    // 4b. Reset server-side sync checkpoints for target session so syncRemote() sends all assets & albums
+    try {
+      await http
+          .delete(
+            Uri.parse('$targetEndpoint/sync/ack'),
+            headers: {
+              'Authorization': 'Bearer ${target.accessToken}',
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(<String, dynamic>{}),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      // Best-effort: older servers or transient errors shouldn't block switching
+    }
+
     // 5. Point API client & native OkHttp headers to target /api endpoint + token
     await authService.validateServerUrl(targetEndpoint);
     await Store.put(StoreKey.serverEndpoint, targetEndpoint);

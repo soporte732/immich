@@ -96,14 +96,19 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
       }
 
       if (mounted) {
-        final rootRouter = context.router.root;
-        Navigator.of(context).pop();
-        await rootRouter.replaceAll([const SplashScreenRoute()]);
+        await context.router.root.replaceAll([const SplashScreenRoute()]);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('No se pudo cambiar de cuenta'),
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            actions: [
+              FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Entendido')),
+            ],
+          ),
         );
       }
     } finally {
@@ -410,7 +415,7 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
                           ),
                       ],
                     ),
-                    onTap: isActive || _switching ? null : () => _handleSwitch(acc),
+                    onTap: _switching ? null : () => _handleSwitch(acc),
                   ),
                 );
               },
