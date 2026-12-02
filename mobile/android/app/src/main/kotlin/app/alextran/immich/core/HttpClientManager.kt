@@ -102,6 +102,9 @@ object HttpClientManager {
   var headers: Headers = Headers.headersOf()
     private set
 
+  @Volatile
+  private var currentAuthToken: String? = null
+
   private val cookieJar = PersistentCookieJar()
 
   val isMtls: Boolean get() = keyChainAlias != null || keyStore.containsAlias(CERT_ALIAS)
@@ -249,11 +252,13 @@ object HttpClientManager {
       }
 
       if (token != null) {
+        currentAuthToken = token.takeIf { it.isNotEmpty() }
         val url = serverUrls.firstNotNullOfOrNull { it.toHttpUrlOrNull() } ?: return
         cookieJar.clearAuthCookies()
         if (initialized) {
           runCatching { client.cache?.evictAll() }
         }
+        if (token.isEmpty()) return
         val expiry = System.currentTimeMillis() + COOKIE_EXPIRY_DAYS * 24 * 60 * 60 * 1000
         val values = mapOf(
           AuthCookie.ACCESS_TOKEN to token,
@@ -281,6 +286,10 @@ object HttpClientManager {
     val result = mutableMapOf<String, String>()
     headers.forEach { (key, value) -> result[key] = value }
     loadCookieHeader(url)?.let { result["Cookie"] = it }
+    val token = currentAuthToken
+    if (!token.isNullOrEmpty() && !result.containsKey("Authorization")) {
+      result["Authorization"] = "Bearer $token"
+    }
     url.toHttpUrlOrNull()?.let { httpUrl ->
       if (httpUrl.username.isNotEmpty()) {
         result["Authorization"] = Credentials.basic(httpUrl.username, httpUrl.password)
@@ -373,6 +382,11 @@ object HttpClientManager {
         val url = request.url
         if (url.username.isNotEmpty()) {
           builder.header("Authorization", Credentials.basic(url.username, url.password))
+        } else {
+          val token = currentAuthToken
+          if (!token.isNullOrEmpty() && request.header("Authorization") == null) {
+            builder.header("Authorization", "Bearer $token")
+          }
         }
         it.proceed(builder.build())
       }

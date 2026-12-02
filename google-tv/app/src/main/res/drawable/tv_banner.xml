@@ -1,21 +1,18 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="320dp"
-    android:height="180dp"
-    android:viewportWidth="320"
-    android:viewportHeight="180">
-    <path
-        android:fillColor="#111827"
-        android:pathData="M0,0h320v180h-320z" />
-    <path
-        android:fillColor="#4250AF"
-        android:pathData="M72,56a34,34 0 1,0 68,0a34,34 0 1,0 -68,0z" />
-    <path
-        android:fillColor="#E11D48"
-        android:pathData="M98,90a26,26 0 1,0 52,0a26,26 0 1,0 -52,0z" />
-    <path
-        android:fillColor="#F59E0B"
-        android:pathData="M62,102a22,22 0 1,0 44,0a22,22 0 1,0 -44,0z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M168,72h10v36h-10zM188,72h10v14h16v-14h10v36h-10v-14h-16v14h-10zM234,72h32v8h-11v28h-10v-28h-11z" />
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size android:width="320dp" android:height="180dp" />
+            <gradient
+                android:angle="135"
+                android:startColor="#0B1120"
+                android:centerColor="#111C38"
+                android:endColor="#1E293B" />
+        </shape>
+    </item>
+    <item
+        android:drawable="@drawable/ic_launcher_foreground"
+        android:width="148dp"
+        android:height="148dp"
+        android:gravity="center" />
+</layer-list>

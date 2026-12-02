@@ -16,6 +16,7 @@ import 'package:immich_mobile/services/auth.service.dart';
 import 'package:immich_mobile/services/background_upload.service.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
 import 'package:immich_mobile/services/secure_storage.service.dart';
+import 'package:logging/logging.dart';
 import 'package:openapi/api.dart';
 
 const String _kSavedAccountsKey = 'immich_custom_multi_accounts_v1';
@@ -215,6 +216,7 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
 
   final Ref _ref;
   final SecureStorageService _secureStorage;
+  final _log = Logger('MultiAccount');
 
   Future<void> loadAndSyncCurrentSession() async {
     final raw = await _secureStorage.read(_kSavedAccountsKey);
@@ -351,6 +353,7 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
     final targetEndpoint = _toApiEndpoint(
       target.serverEndpoint.isNotEmpty ? target.serverEndpoint : target.serverUrl,
     );
+    _log.info('Switching to ${target.displayName} (${target.email}, id=${target.userId}) at $targetEndpoint');
 
     // 1. Pre-flight check BEFORE clearing local data: verify target server & token are valid
     final checkRes = await http
@@ -363,6 +366,7 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
         )
         .timeout(const Duration(seconds: 12));
 
+    _log.info('Pre-flight GET /users/me status=${checkRes.statusCode}');
     if (checkRes.statusCode == 401 || checkRes.statusCode == 403) {
       throw Exception('La sesión de "${target.displayName}" expiró. Elimínala y vuelve a agregarla.');
     }
@@ -375,6 +379,7 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
       throw Exception('Respuesta inválida del perfil en ${target.serverUrl}.');
     }
     final newUserDto = UserConverter.fromAdminDto(adminDto);
+    _log.info('Pre-flight verified user: ${newUserDto.email} (id=${newUserDto.id})');
 
     final currentUser = Store.tryGet(StoreKey.currentUser);
     final currentEndpoint = Store.tryGet(StoreKey.serverEndpoint);
@@ -397,7 +402,7 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
 
     // 4b. Reset server-side sync checkpoints for target session so syncRemote() sends all assets & albums
     try {
-      await http
+      final ackRes = await http
           .delete(
             Uri.parse('$targetEndpoint/sync/ack'),
             headers: {
@@ -408,13 +413,14 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
             body: jsonEncode(<String, dynamic>{}),
           )
           .timeout(const Duration(seconds: 10));
-    } catch (_) {
-      // Best-effort: older servers or transient errors shouldn't block switching
+      _log.info('Reset server sync checkpoints status=${ackRes.statusCode}');
+    } catch (e) {
+      _log.warning('Failed resetting server sync checkpoints: $e');
     }
 
     // 5. Point API client & native OkHttp headers to target /api endpoint + token,
     //    and write StoreKey.currentUser immediately so CurrentUserProvider & Timeline never see null/stale user!
-    await authService.validateServerUrl(targetEndpoint);
+    await Store.put(StoreKey.serverUrl, targetEndpoint);
     await Store.put(StoreKey.serverEndpoint, targetEndpoint);
     await Store.put(StoreKey.accessToken, target.accessToken);
     await Store.put(StoreKey.currentUser, newUserDto);
@@ -423,7 +429,24 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
       [targetEndpoint],
       token: target.accessToken,
     );
+    await authService.validateServerUrl(targetEndpoint);
     await _ref.read(apiServiceProvider).updateHeaders();
+
+    // 5b. Sanity check that native OkHttpClient is now authenticated as target user
+    try {
+      final nativeCheck = await NetworkRepository.client
+          .get(Uri.parse('$targetEndpoint/users/me'))
+          .timeout(const Duration(seconds: 8));
+      final nativeJson = nativeCheck.statusCode == 200
+          ? (jsonDecode(nativeCheck.body) as Map<String, dynamic>)
+          : null;
+      _log.info(
+        'Native OkHttp /users/me status=${nativeCheck.statusCode}, email=${nativeJson?['email']}, '
+        'storeUser=${Store.tryGet(StoreKey.currentUser)?.email}',
+      );
+    } catch (e) {
+      _log.warning('Native OkHttp sanity check error: $e');
+    }
 
     // 6. Restore backup ONLY if switching back to the designated backup account
     if (target.isBackupAccount) {

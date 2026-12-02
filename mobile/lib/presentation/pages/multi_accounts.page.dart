@@ -1,16 +1,22 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/user.provider.dart';
+import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/multi_account.service.dart';
 import 'package:immich_mobile/utils/provider_utils.dart';
+import 'package:logging/logging.dart';
 
 class MultiAccountsPage extends ConsumerStatefulWidget {
   const MultiAccountsPage({super.key});
@@ -82,15 +88,37 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
       ref.read(websocketProvider.notifier).disconnect();
       await ref.read(multiAccountProvider.notifier).switchToAccount(target);
 
-      // Invalidate all API & user providers so every provider reads the new StoreKey.currentUser & token
+      // Invalidate ALL API, user, auth & timeline providers so every widget binds to the new account
+      ref.invalidate(apiServiceProvider);
       invalidateAllApiRepositoryProviders(ref);
       ref.invalidate(userServiceProvider);
       ref.invalidate(currentUserProvider);
+      ref.invalidate(timelineUsersProvider);
+      ref.invalidate(timelineServiceProvider);
       ref.invalidate(authProvider);
+      ref.invalidate(serverInfoProvider);
       ref.invalidate(backgroundSyncProvider);
 
+      // Await saveAuthInfo right here (just like LoginForm) so authProvider & currentUserProvider
+      // already hold the new account before TabShellRoute builds!
+      final saved = await ref.read(authProvider.notifier).saveAuthInfo(accessToken: target.accessToken);
+      final authState = ref.read(authProvider);
+      Logger('MultiAccount').info(
+        'Post-switch saveAuthInfo=$saved, authState=${authState.name} (${authState.userEmail}, id=${authState.userId})',
+      );
+
+      ref.read(websocketProvider.notifier).connect();
+      unawaited(ref.read(serverInfoProvider.notifier).getServerInfo());
+      final backgroundManager = ref.read(backgroundSyncProvider);
+      unawaited(
+        Future.wait([
+          backgroundManager.syncLocal(full: true),
+          backgroundManager.syncRemote(),
+        ]).then((_) => backgroundManager.hashAssets()),
+      );
+
       if (mounted) {
-        await context.router.root.replaceAll([const SplashScreenRoute()]);
+        await context.router.root.replaceAll([const TabShellRoute()]);
       }
     } catch (e) {
       if (mounted) {
