@@ -140,11 +140,11 @@ export class SecretFolderController {
   ): Promise<void> {
     const elevatedAuth = await this.service.assertAssetAccess(auth, id, assetId, headerToken || queryToken);
     const targetSize =
-      size === AssetMediaSize.Preview
-        ? AssetMediaSize.Preview
-        : size === AssetMediaSize.Fullsize
-          ? AssetMediaSize.Fullsize
-          : AssetMediaSize.Thumbnail;
+      size === AssetMediaSize.PREVIEW
+        ? AssetMediaSize.PREVIEW
+        : size === AssetMediaSize.FULLSIZE
+          ? AssetMediaSize.FULLSIZE
+          : AssetMediaSize.THUMBNAIL;
 
     const result = await this.assetMediaService.viewThumbnail(elevatedAuth, assetId, { size: targetSize });
     if (result instanceof ImmichFileResponse) {
