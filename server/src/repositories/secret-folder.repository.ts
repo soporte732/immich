@@ -87,7 +87,7 @@ export class SecretFolderRepository {
       if (assetIds.length > 0) {
         await tx
           .updateTable('asset')
-          .set({ visibility: AssetVisibility.Timeline })
+          .set({ visibility: AssetVisibility.Timeline, updatedAt: new Date() })
           .where('id', 'in', assetIds)
           .where('ownerId', '=', userId)
           .execute();
@@ -140,9 +140,11 @@ export class SecretFolderRepository {
         .onConflict((oc) => oc.column('assetId').doUpdateSet({ folderId }))
         .execute();
 
+      await tx.deleteFrom('album_asset').where('assetId', 'in', validIds).execute();
+
       await tx
         .updateTable('asset')
-        .set({ visibility: AssetVisibility.Locked })
+        .set({ visibility: AssetVisibility.Locked, updatedAt: new Date() })
         .where('id', 'in', validIds)
         .where('ownerId', '=', userId)
         .execute();
@@ -168,7 +170,7 @@ export class SecretFolderRepository {
       if (removedIds.length > 0) {
         await tx
           .updateTable('asset')
-          .set({ visibility: AssetVisibility.Timeline })
+          .set({ visibility: AssetVisibility.Timeline, updatedAt: new Date() })
           .where('id', 'in', removedIds)
           .where('ownerId', '=', userId)
           .execute();

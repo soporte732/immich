@@ -377,6 +377,9 @@ export function searchAssetBuilder(kysely: Kysely<DB>, options: AssetSearchBuild
   return kysely
     .withPlugin(joinDeduplicationPlugin)
     .selectFrom('asset')
+    .where((eb) =>
+      eb.not(eb.exists((qb) => qb.selectFrom('secret_folder_asset').whereRef('secret_folder_asset.assetId', '=', 'asset.id'))),
+    )
     .$if(!!options.visibility, (qb) =>
       options.visibility === 'not-locked'
         ? qb.where('asset.visibility', '!=', AssetVisibility.Locked)

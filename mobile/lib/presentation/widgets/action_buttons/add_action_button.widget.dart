@@ -18,9 +18,10 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/presentation/widgets/action_buttons/archive_action_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/action_buttons/move_to_lock_folder_action_button.widget.dart';
+import 'package:immich_mobile/presentation/widgets/action_buttons/send_to_secret_folder_action_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/base_bottom_sheet.widget.dart';
 
-enum AddToMenuItem { album, archive, unarchive, lockedFolder }
+enum AddToMenuItem { album, archive, unarchive, lockedFolder, secretFolder }
 
 class AddActionButton extends ConsumerStatefulWidget {
   const AddActionButton({super.key, this.originalTheme});
@@ -45,6 +46,9 @@ class _AddActionButtonState extends ConsumerState<AddActionButton> {
         break;
       case AddToMenuItem.lockedFolder:
         performMoveToLockFolderAction(context, ref, source: ActionSource.viewer);
+        break;
+      case AddToMenuItem.secretFolder:
+        performSendToSecretFolderAction(context, ref, source: ActionSource.viewer);
         break;
     }
   }
@@ -100,6 +104,12 @@ class _AddActionButtonState extends ConsumerState<AddActionButton> {
           label: "locked_folder".tr(),
           menuItem: true,
           onPressed: () => _handleMenuSelection(AddToMenuItem.lockedFolder),
+        ),
+        BaseActionButton(
+          iconData: Icons.folder_special_outlined,
+          label: "Carpeta secreta",
+          menuItem: true,
+          onPressed: () => _handleMenuSelection(AddToMenuItem.secretFolder),
         ),
       ],
     ];

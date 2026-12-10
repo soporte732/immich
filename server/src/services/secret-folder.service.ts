@@ -158,12 +158,11 @@ export class SecretFolderService {
     }));
   }
 
-  async addAssets(auth: AuthDto, folderId: string, assetIds: string[], token?: string): Promise<{ count: number }> {
+  async addAssets(auth: AuthDto, folderId: string, assetIds: string[], _token?: string): Promise<{ count: number }> {
     const folder = await this.repository.getById(auth.user.id, folderId);
     if (!folder) {
       throw new NotFoundException('Carpeta secreta no encontrada.');
     }
-    this.assertFolderToken(auth, folderId, token);
     const count = await this.repository.addAssetsToFolder(auth.user.id, folderId, assetIds);
     return { count };
   }

@@ -1,11 +1,12 @@
 <script lang="ts">
   import MenuOption from '$lib/components/shared-components/context-menu/MenuOption.svelte';
   import { assetMultiSelectManager } from '$lib/managers/asset-multi-select-manager.svelte';
+  import SecretFolderPickerModal from '$lib/modals/SecretFolderPickerModal.svelte';
   import type { OnSetVisibility } from '$lib/utils/actions';
   import { handleError } from '$lib/utils/handle-error';
   import { AssetVisibility, updateAssets } from '@immich/sdk';
   import { Button, modalManager } from '@immich/ui';
-  import { mdiLockOpenVariantOutline, mdiLockOutline } from '@mdi/js';
+  import { mdiFolderLockOutline, mdiLockOpenVariantOutline, mdiLockOutline } from '@mdi/js';
   import { t } from 'svelte-i18n';
 
   interface Props {
@@ -48,6 +49,15 @@
       loading = false;
     }
   };
+  const sendToSecretFolder = async () => {
+    const assetIds = assetMultiSelectManager.assets.map(({ id }) => id);
+    if (assetIds.length === 0) return;
+
+    const moved = await modalManager.show(SecretFolderPickerModal, { assetIds });
+    if (moved) {
+      onVisibilitySet(assetIds);
+    }
+  };
 </script>
 
 {#if menuItem}
@@ -56,6 +66,9 @@
     text={unlock ? $t('move_off_locked_folder') : $t('move_to_locked_folder')}
     icon={unlock ? mdiLockOpenVariantOutline : mdiLockOutline}
   />
+  {#if !unlock}
+    <MenuOption onClick={sendToSecretFolder} text="Enviar a carpeta secreta" icon={mdiFolderLockOutline} />
+  {/if}
 {:else}
   <Button
     leadingIcon={unlock ? mdiLockOpenVariantOutline : mdiLockOutline}
