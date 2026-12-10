@@ -43,8 +43,89 @@
   let loadingPicker = $state(false);
 
   // Visor rápido
-  let viewingAsset = $state<SecretAsset | null>(null);
+  let viewingIndex = $state<number | null>(null);
   let videoLoop = $state(true);
+
+  const viewingAsset = $derived(
+    viewingIndex !== null && viewingIndex >= 0 && viewingIndex < folderAssets.length
+      ? folderAssets[viewingIndex]
+      : null,
+  );
+
+  function secretThumbUrl(assetId: string, size: 'thumbnail' | 'preview' = 'thumbnail'): string {
+    if (!selectedFolder || !folderToken) return '';
+    return `/api/secret-folders/${selectedFolder.id}/assets/${assetId}/thumbnail?size=${size}&token=${encodeURIComponent(folderToken)}`;
+  }
+
+  function secretVideoUrl(assetId: string): string {
+    if (!selectedFolder || !folderToken) return '';
+    return `/api/secret-folders/${selectedFolder.id}/assets/${assetId}/playback?token=${encodeURIComponent(folderToken)}`;
+  }
+
+  function formatDateHeader(iso: string): string {
+    if (!iso) return 'Sin fecha';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return 'Sin fecha';
+    return new Intl.DateTimeFormat('es-MX', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(d);
+  }
+
+  function formatDuration(raw: string | null): string {
+    if (!raw) return '';
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === '0:00:00.00000' || trimmed === '0') return '';
+    if (trimmed.includes(':')) {
+      const parts = trimmed.split(':').map((p) => Math.floor(Number(p) || 0));
+      if (parts.length === 3) {
+        const [h, m, s] = parts;
+        return h > 0
+          ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+          : `${m}:${String(s).padStart(2, '0')}`;
+      }
+    }
+    const secs = Math.floor(Number(trimmed));
+    if (!Number.isNaN(secs) && secs > 0) {
+      const m = Math.floor(secs / 60);
+      const s = secs % 60;
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+    return '';
+  }
+
+  const groupedAssets = $derived.by(() => {
+    const groups: { key: string; label: string; items: { asset: SecretAsset; index: number }[] }[] = [];
+    const byKey = new Map<string, { key: string; label: string; items: { asset: SecretAsset; index: number }[] }>();
+    folderAssets.forEach((asset, index) => {
+      const d = asset.localDateTime ? new Date(asset.localDateTime) : null;
+      const key =
+        d && !Number.isNaN(d.getTime())
+          ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+          : 'no-date';
+      let group = byKey.get(key);
+      if (!group) {
+        group = { key, label: formatDateHeader(asset.localDateTime), items: [] };
+        byKey.set(key, group);
+        groups.push(group);
+      }
+      group.items.push({ asset, index });
+    });
+    return groups;
+  });
+
+  function handleKeydown(e: KeyboardEvent) {
+    if (viewingIndex === null) return;
+    if (e.key === 'Escape') {
+      viewingIndex = null;
+    } else if (e.key === 'ArrowRight' && viewingIndex < folderAssets.length - 1) {
+      viewingIndex += 1;
+    } else if (e.key === 'ArrowLeft' && viewingIndex > 0) {
+      viewingIndex -= 1;
+    }
+  }
 
   async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
     const res = await fetch(url, {
@@ -154,7 +235,7 @@
     folderToken = null;
     folderAssets = [];
     showAddPicker = false;
-    viewingAsset = null;
+    viewingIndex = null;
   }
 
   async function openAddPicker() {
@@ -444,77 +525,115 @@
           <p class="opacity-75">Esta carpeta secreta está vacía. Usa "+ Agregar fotos/videos" para mover elementos aquí.</p>
         </div>
       {:else}
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {#each folderAssets as asset (asset.id)}
-            <div class="group relative overflow-hidden rounded-xl border border-gray-500/30 bg-black/20">
-              <button
-                type="button"
-                class="block aspect-square w-full overflow-hidden"
-                onclick={() => (viewingAsset = asset)}
-              >
-                <img
-                  src={`/api/assets/${asset.id}/thumbnail?size=thumbnail`}
-                  alt={asset.originalFileName}
-                  class="h-full w-full object-cover"
-                  loading="lazy"
-                />
-              </button>
-              {#if asset.type === 'VIDEO'}
-                <span class="absolute top-2 left-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                  VIDEO
-                </span>
-              {/if}
-              <button
-                type="button"
-                class="w-full border-t border-gray-500/20 px-2 py-1.5 text-xs opacity-80 hover:bg-gray-500/20"
-                onclick={() => removeAssetFromFolder(asset.id)}
-              >
-                Sacar a galería
-              </button>
-            </div>
+        <div class="flex flex-col gap-6">
+          {#each groupedAssets as group (group.key)}
+            <section>
+              <h3 class="mb-2 text-sm font-semibold capitalize opacity-80">{group.label}</h3>
+              <div class="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+                {#each group.items as { asset, index } (asset.id)}
+                  <button
+                    type="button"
+                    class="group relative aspect-square w-full overflow-hidden bg-black/20 focus:outline-none"
+                    onclick={() => (viewingIndex = index)}
+                  >
+                    <img
+                      src={secretThumbUrl(asset.id, 'thumbnail')}
+                      alt={asset.originalFileName}
+                      class="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+                      loading="lazy"
+                    />
+                    {#if asset.type === 'VIDEO'}
+                      <span class="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white">
+                        {formatDuration(asset.duration) || 'VIDEO'} ▶
+                      </span>
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+            </section>
           {/each}
         </div>
       {/if}
     {/if}
 
-    {#if viewingAsset}
-      <div class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4">
-        <div class="mb-3 flex w-full max-w-5xl items-center justify-between text-white">
-          <span class="truncate text-sm font-medium">{viewingAsset.originalFileName}</span>
-          <div class="flex items-center gap-3">
+    {#if viewingAsset && viewingIndex !== null}
+      <div class="fixed inset-0 z-50 flex flex-col bg-black/95">
+        <div class="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white">
+          <div class="min-w-0">
+            <div class="truncate text-sm font-medium">{viewingAsset.originalFileName}</div>
+            <div class="text-xs capitalize text-white/60">{formatDateHeader(viewingAsset.localDateTime)}</div>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
             {#if viewingAsset.type === 'VIDEO'}
               <label class="flex cursor-pointer items-center gap-1.5 text-xs">
                 <input type="checkbox" bind:checked={videoLoop} />
-                Loop infinito
+                Loop
               </label>
             {/if}
             <button
               type="button"
-              class="rounded-lg bg-white/15 px-3 py-1 text-sm hover:bg-white/25"
-              onclick={() => (viewingAsset = null)}
+              class="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium hover:bg-white/20"
+              onclick={async () => {
+                const id = viewingAsset.id;
+                viewingIndex = null;
+                await removeAssetFromFolder(id);
+              }}
             >
-              Cerrar
+              Sacar a galería
+            </button>
+            <button
+              type="button"
+              class="rounded-lg bg-white/15 px-3 py-1.5 text-sm font-medium hover:bg-white/25"
+              onclick={() => (viewingIndex = null)}
+            >
+              ✕
             </button>
           </div>
         </div>
 
-        {#if viewingAsset.type === 'VIDEO'}
-          <!-- svelte-ignore a11y_media_has_caption -->
-          <video
-            src={`/api/assets/${viewingAsset.id}/video/playback`}
-            controls
-            autoplay
-            loop={videoLoop}
-            class="max-h-[82vh] max-w-full rounded-lg"
-          ></video>
-        {:else}
-          <img
-            src={`/api/assets/${viewingAsset.id}/thumbnail?size=preview`}
-            alt={viewingAsset.originalFileName}
-            class="max-h-[82vh] max-w-full rounded-lg object-contain"
-          />
-        {/if}
+        <div class="relative flex flex-1 items-center justify-center overflow-hidden p-2 sm:p-4">
+          {#if viewingIndex > 0}
+            <button
+              type="button"
+              aria-label="Anterior"
+              class="absolute left-3 z-10 rounded-full bg-black/60 px-3.5 py-2 text-xl text-white hover:bg-black/80"
+              onclick={() => (viewingIndex = (viewingIndex ?? 1) - 1)}
+            >
+              ‹
+            </button>
+          {/if}
+
+          {#if viewingAsset.type === 'VIDEO'}
+            <!-- svelte-ignore a11y_media_has_caption -->
+            <video
+              src={secretVideoUrl(viewingAsset.id)}
+              controls
+              autoplay
+              loop={videoLoop}
+              class="max-h-[86vh] max-w-[94vw] rounded-lg"
+            ></video>
+          {:else}
+            <img
+              src={secretThumbUrl(viewingAsset.id, 'preview')}
+              alt={viewingAsset.originalFileName}
+              class="max-h-[86vh] max-w-[94vw] rounded-lg object-contain"
+            />
+          {/if}
+
+          {#if viewingIndex < folderAssets.length - 1}
+            <button
+              type="button"
+              aria-label="Siguiente"
+              class="absolute right-3 z-10 rounded-full bg-black/60 px-3.5 py-2 text-xl text-white hover:bg-black/80"
+              onclick={() => (viewingIndex = (viewingIndex ?? 0) + 1)}
+            >
+              ›
+            </button>
+          {/if}
+        </div>
       </div>
     {/if}
   </div>
 </UserPageLayout>
+
+<svelte:window onkeydown={handleKeydown} />

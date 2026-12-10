@@ -30,21 +30,55 @@ class _SecretAssetItem {
     required this.id,
     required this.type,
     required this.fileName,
+    this.localDateTime,
+    this.duration,
   });
 
   final String id;
   final String type;
   final String fileName;
+  final DateTime? localDateTime;
+  final String? duration;
 
   bool get isVideo => type.toUpperCase() == 'VIDEO';
 
   factory _SecretAssetItem.fromJson(Map<String, dynamic> json) {
+    final rawDate = json['localDateTime'] as String?;
     return _SecretAssetItem(
       id: json['id'] as String,
       type: (json['type'] as String?) ?? 'IMAGE',
       fileName: (json['originalFileName'] as String?) ?? (json['id'] as String),
+      localDateTime: rawDate != null ? DateTime.tryParse(rawDate) : null,
+      duration: json['duration']?.toString(),
     );
   }
+}
+
+class _SecretDateGroup {
+  const _SecretDateGroup({required this.label, required this.items});
+  final String label;
+  final List<({int index, _SecretAssetItem asset})> items;
+}
+
+const _kSpanishMonths = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+
+String _formatSpanishDate(DateTime? dt) {
+  if (dt == null) return 'Sin fecha';
+  final local = dt.toLocal();
+  return '${local.day} ${_kSpanishMonths[local.month - 1]} ${local.year}';
 }
 
 class SecretFoldersPage extends StatefulWidget {
@@ -325,7 +359,30 @@ class _SecretFolderDetailPageState extends State<_SecretFolderDetailPage> {
 
   Map<String, String> get _imageHeaders => {
         if (widget.accessToken.isNotEmpty) 'Authorization': 'Bearer ${widget.accessToken}',
+        'x-secret-folder-token': widget.folderToken,
       };
+
+  String _secretThumbUrl(String assetId, {String size = 'thumbnail'}) {
+    final encoded = Uri.encodeQueryComponent(widget.folderToken);
+    return '${widget.endpoint}/secret-folders/${widget.folder.id}/assets/$assetId/thumbnail?size=$size&token=$encoded';
+  }
+
+  List<_SecretDateGroup> get _groupedAssets {
+    final map = <String, List<({int index, _SecretAssetItem asset})>>{};
+    final labels = <String, String>{};
+    for (var i = 0; i < _assets.length; i++) {
+      final asset = _assets[i];
+      final dt = asset.localDateTime?.toLocal();
+      final key = dt != null
+          ? '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}'
+          : 'no-date';
+      labels.putIfAbsent(key, () => _formatSpanishDate(asset.localDateTime));
+      map.putIfAbsent(key, () => []).add((index: i, asset: asset));
+    }
+    return [
+      for (final entry in map.entries) _SecretDateGroup(label: labels[entry.key]!, items: entry.value),
+    ];
+  }
 
   @override
   void initState() {
@@ -492,35 +549,15 @@ class _SecretFolderDetailPageState extends State<_SecretFolderDetailPage> {
     if (mounted) Navigator.pop(context);
   }
 
-  void _openAssetPreview(_SecretAssetItem asset) {
+  void _openAssetPreview(int initialIndex) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          backgroundColor: Colors.black,
-          appBar: AppBar(
-            backgroundColor: Colors.black,
-            foregroundColor: Colors.white,
-            title: Text(asset.fileName),
-            actions: [
-              IconButton(
-                tooltip: 'Sacar a galería',
-                icon: const Icon(Icons.lock_open),
-                onPressed: () async {
-                  await _removeAsset(asset);
-                  if (mounted) Navigator.pop(context);
-                },
-              ),
-            ],
-          ),
-          body: Center(
-            child: InteractiveViewer(
-              child: Image.network(
-                '${widget.endpoint}/assets/${asset.id}/thumbnail?size=preview',
-                headers: _imageHeaders,
-                fit: BoxFit.contain,
-              ),
-            ),
-          ),
+        builder: (_) => _SecretFolderViewerPage(
+          assets: _assets,
+          initialIndex: initialIndex,
+          imageHeaders: _imageHeaders,
+          thumbUrlBuilder: (id, size) => _secretThumbUrl(id, size: size),
+          onRemoveAsset: _removeAsset,
         ),
       ),
     );
@@ -528,6 +565,7 @@ class _SecretFolderDetailPageState extends State<_SecretFolderDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final groups = _groupedAssets;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.folder.name),
@@ -550,38 +588,149 @@ class _SecretFolderDetailPageState extends State<_SecretFolderDetailPage> {
               ? Center(child: Text(_error!))
               : _assets.isEmpty
                   ? const Center(child: Text('Esta carpeta está vacía. Toca + arriba para agregar fotos/videos.'))
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(8),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        crossAxisSpacing: 6,
-                        mainAxisSpacing: 6,
-                      ),
-                      itemCount: _assets.length,
-                      itemBuilder: (_, index) {
-                        final asset = _assets[index];
-                        return GestureDetector(
-                          onTap: () => _openAssetPreview(asset),
-                          onLongPress: () => _removeAsset(asset),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Image.network(
-                                '${widget.endpoint}/assets/${asset.id}/thumbnail?size=thumbnail',
-                                headers: _imageHeaders,
-                                fit: BoxFit.cover,
+                  : CustomScrollView(
+                      slivers: [
+                        for (final group in groups) ...[
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
+                              child: Text(
+                                group.label,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                               ),
-                              if (asset.isVideo)
-                                const Positioned(
-                                  right: 6,
-                                  bottom: 6,
-                                  child: Icon(Icons.play_circle_fill, color: Colors.white, size: 22),
-                                ),
-                            ],
+                            ),
                           ),
-                        );
-                      },
+                          SliverGrid(
+                            delegate: SliverChildBuilderDelegate(
+                              (_, i) {
+                                final entry = group.items[i];
+                                final asset = entry.asset;
+                                return GestureDetector(
+                                  onTap: () => _openAssetPreview(entry.index),
+                                  onLongPress: () => _removeAsset(asset),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Image.network(
+                                        _secretThumbUrl(asset.id, size: 'thumbnail'),
+                                        headers: _imageHeaders,
+                                        fit: BoxFit.cover,
+                                      ),
+                                      if (asset.isVideo)
+                                        const Positioned(
+                                          right: 5,
+                                          bottom: 5,
+                                          child: Icon(Icons.play_circle_fill, color: Colors.white, size: 20),
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              },
+                              childCount: group.items.length,
+                            ),
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 4,
+                              crossAxisSpacing: 2,
+                              mainAxisSpacing: 2,
+                            ),
+                          ),
+                        ],
+                        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                      ],
                     ),
+    );
+  }
+}
+
+class _SecretFolderViewerPage extends StatefulWidget {
+  const _SecretFolderViewerPage({
+    required this.assets,
+    required this.initialIndex,
+    required this.imageHeaders,
+    required this.thumbUrlBuilder,
+    required this.onRemoveAsset,
+  });
+
+  final List<_SecretAssetItem> assets;
+  final int initialIndex;
+  final Map<String, String> imageHeaders;
+  final String Function(String assetId, String size) thumbUrlBuilder;
+  final Future<void> Function(_SecretAssetItem asset) onRemoveAsset;
+
+  @override
+  State<_SecretFolderViewerPage> createState() => _SecretFolderViewerPageState();
+}
+
+class _SecretFolderViewerPageState extends State<_SecretFolderViewerPage> {
+  late final PageController _pageController;
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+    _pageController = PageController(initialPage: widget.initialIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = widget.assets[_currentIndex];
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(current.fileName, style: const TextStyle(fontSize: 15), overflow: TextOverflow.ellipsis),
+            Text(
+              _formatSpanishDate(current.localDateTime),
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Sacar a galería',
+            icon: const Icon(Icons.lock_open),
+            onPressed: () async {
+              await widget.onRemoveAsset(current);
+              if (context.mounted) Navigator.pop(context);
+            },
+          ),
+        ],
+      ),
+      body: PageView.builder(
+        controller: _pageController,
+        itemCount: widget.assets.length,
+        onPageChanged: (index) => setState(() => _currentIndex = index),
+        itemBuilder: (_, index) {
+          final asset = widget.assets[index];
+          return Center(
+            child: InteractiveViewer(
+              minScale: 1.0,
+              maxScale: 4.0,
+              child: Image.network(
+                widget.thumbUrlBuilder(asset.id, 'preview'),
+                headers: widget.imageHeaders,
+                fit: BoxFit.contain,
+                loadingBuilder: (_, child, progress) {
+                  if (progress == null) return child;
+                  return const Center(child: CircularProgressIndicator(color: Colors.white));
+                },
+                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white54, size: 54),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

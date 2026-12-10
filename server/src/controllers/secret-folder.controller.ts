@@ -1,5 +1,20 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Next,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { NextFunction, Response } from 'express';
 import { AuthDto } from 'src/dtos/auth.dto';
 import {
   SecretFolderAssetItemDto,
@@ -10,8 +25,12 @@ import {
   SecretFolderUnlockResponseDto,
   SecretFolderUpdateDto,
 } from 'src/dtos/secret-folder.dto';
+import { AssetMediaSize } from 'src/dtos/asset-media.dto';
 import { Auth, Authenticated } from 'src/middleware/auth.guard';
+import { AssetMediaService } from 'src/services/asset-media.service';
+import { LoggingRepository } from 'src/repositories/logging.repository';
 import { SecretFolderService } from 'src/services/secret-folder.service';
+import { ImmichFileResponse, sendFile } from 'src/utils/file';
 import { UUIDv7ParamDto } from 'src/validation';
 
 const SECRET_FOLDER_TOKEN_HEADER = 'x-secret-folder-token';
@@ -19,7 +38,15 @@ const SECRET_FOLDER_TOKEN_HEADER = 'x-secret-folder-token';
 @ApiExcludeController()
 @Controller('secret-folders')
 export class SecretFolderController {
-  constructor(private service: SecretFolderService) {}
+  private readonly logger: LoggingRepository;
+
+  constructor(
+    private service: SecretFolderService,
+    private assetMediaService: AssetMediaService,
+    logger: LoggingRepository,
+  ) {
+    this.logger = logger;
+  }
 
   @Get()
   @Authenticated()
@@ -97,5 +124,48 @@ export class SecretFolderController {
     @Headers(SECRET_FOLDER_TOKEN_HEADER) token?: string,
   ): Promise<{ count: number }> {
     return this.service.removeAssets(auth, id, dto.assetIds, token);
+  }
+
+  @Get(':id/assets/:assetId/thumbnail')
+  @Authenticated()
+  async getSecretAssetThumbnail(
+    @Auth() auth: AuthDto,
+    @Param('id') id: string,
+    @Param('assetId') assetId: string,
+    @Query('size') size?: string,
+    @Query('token') queryToken?: string,
+    @Headers(SECRET_FOLDER_TOKEN_HEADER) headerToken?: string,
+    @Res() res?: Response,
+    @Next() next?: NextFunction,
+  ): Promise<void> {
+    const elevatedAuth = await this.service.assertAssetAccess(auth, id, assetId, headerToken || queryToken);
+    const targetSize =
+      size === AssetMediaSize.Preview
+        ? AssetMediaSize.Preview
+        : size === AssetMediaSize.Fullsize
+          ? AssetMediaSize.Fullsize
+          : AssetMediaSize.Thumbnail;
+
+    const result = await this.assetMediaService.viewThumbnail(elevatedAuth, assetId, { size: targetSize });
+    if (result instanceof ImmichFileResponse) {
+      await sendFile(res!, next!, () => Promise.resolve(result), this.logger);
+    } else {
+      await sendFile(res!, next!, () => this.assetMediaService.downloadOriginal(elevatedAuth, assetId, {}), this.logger);
+    }
+  }
+
+  @Get(':id/assets/:assetId/playback')
+  @Authenticated()
+  async playSecretAssetVideo(
+    @Auth() auth: AuthDto,
+    @Param('id') id: string,
+    @Param('assetId') assetId: string,
+    @Query('token') queryToken?: string,
+    @Headers(SECRET_FOLDER_TOKEN_HEADER) headerToken?: string,
+    @Res() res?: Response,
+    @Next() next?: NextFunction,
+  ): Promise<void> {
+    const elevatedAuth = await this.service.assertAssetAccess(auth, id, assetId, headerToken || queryToken);
+    await sendFile(res!, next!, () => this.assetMediaService.playbackVideo(elevatedAuth, assetId), this.logger);
   }
 }

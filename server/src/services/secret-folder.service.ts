@@ -142,6 +142,20 @@ export class SecretFolderService {
     await this.repository.deleteAndRestoreAssets(auth.user.id, folderId);
   }
 
+  async assertAssetAccess(auth: AuthDto, folderId: string, assetId: string, token?: string): Promise<AuthDto> {
+    this.assertFolderToken(auth, folderId, token);
+    const exists = await this.repository.hasAssetInFolder(auth.user.id, folderId, assetId);
+    if (!exists) {
+      throw new NotFoundException('Elemento no encontrado en esta carpeta secreta.');
+    }
+    return {
+      ...auth,
+      session: auth.session
+        ? { ...auth.session, hasElevatedPermission: true }
+        : ({ id: 'secret-folder', hasElevatedPermission: true } as AuthDto['session']),
+    };
+  }
+
   async getAssets(auth: AuthDto, folderId: string, token?: string): Promise<SecretFolderAssetItemDto[]> {
     const folder = await this.repository.getById(auth.user.id, folderId);
     if (!folder) {

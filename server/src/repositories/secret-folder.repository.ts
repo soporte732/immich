@@ -97,6 +97,18 @@ export class SecretFolderRepository {
     });
   }
 
+  async hasAssetInFolder(userId: string, folderId: string, assetId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('secret_folder_asset')
+      .innerJoin('secret_folder', 'secret_folder.id', 'secret_folder_asset.folderId')
+      .select('secret_folder_asset.assetId')
+      .where('secret_folder_asset.folderId', '=', folderId)
+      .where('secret_folder_asset.assetId', '=', assetId)
+      .where('secret_folder.userId', '=', userId)
+      .executeTakeFirst();
+    return Boolean(row);
+  }
+
   async getFolderAssets(userId: string, folderId: string) {
     return this.db
       .selectFrom('secret_folder_asset')
