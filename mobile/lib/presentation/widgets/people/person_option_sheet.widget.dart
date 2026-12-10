@@ -3,10 +3,17 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/translate_extensions.dart';
 
 class PersonOptionSheet extends ConsumerWidget {
-  const PersonOptionSheet({super.key, this.onEditName, this.onEditBirthday, this.birthdayExists = false});
+  const PersonOptionSheet({
+    super.key,
+    this.onEditName,
+    this.onEditBirthday,
+    this.onMergePeople,
+    this.birthdayExists = false,
+  });
 
   final VoidCallback? onEditName;
   final VoidCallback? onEditBirthday;
+  final VoidCallback? onMergePeople;
   final bool birthdayExists;
 
   @override
@@ -29,6 +36,12 @@ class PersonOptionSheet extends ConsumerWidget {
               title: Text((birthdayExists ? 'edit_birthday' : "add_birthday").t(context: context), style: textStyle),
               onTap: onEditBirthday,
             ),
+            if (onMergePeople != null)
+              ListTile(
+                leading: const Icon(Icons.merge_type_rounded),
+                title: Text('Integrar rostros', style: textStyle),
+                onTap: onMergePeople,
+              ),
           ],
         ),
       ),

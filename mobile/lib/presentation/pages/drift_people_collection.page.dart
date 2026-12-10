@@ -6,6 +6,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/string_extensions.dart';
 import 'package:immich_mobile/providers/infrastructure/people.provider.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
+import 'package:immich_mobile/presentation/widgets/people/person_merge_page.widget.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:immich_mobile/utils/people.utils.dart';
@@ -52,6 +53,15 @@ class _DriftPeopleCollectionPageState extends ConsumerState<DriftPeopleCollectio
                   )
                 : Text('people'.tr()),
             actions: [
+              IconButton(
+                tooltip: 'Integrar rostros',
+                icon: const Icon(Icons.merge_type_rounded),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<bool>(builder: (_) => const PersonMergePage()),
+                  );
+                },
+              ),
               IconButton(
                 icon: Icon(_search != null ? Icons.close : Icons.search),
                 onPressed: () {
