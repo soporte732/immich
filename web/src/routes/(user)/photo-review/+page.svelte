@@ -249,7 +249,7 @@
             onclick={() => fetchBatch(true)}
             class="inline-flex items-center gap-2 rounded-xl bg-immich-primary px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90"
           >
-            <Icon path={mdiRefresh} size="18" />
+            <Icon icon={mdiRefresh} size="18" />
             <span>Cargar nuevo lote al azar</span>
           </button>
         </div>
@@ -325,7 +325,7 @@
             title="Enviar a papelera (←)"
             class="inline-flex items-center gap-2 rounded-2xl border border-red-500/50 bg-red-500/15 px-5 py-3 text-sm font-bold text-red-300 transition hover:bg-red-500/25 disabled:opacity-40"
           >
-            <Icon path={mdiTrashCanOutline} size="22" />
+            <Icon icon={mdiTrashCanOutline} size="22" />
             <span>Papelera</span>
           </button>
 
@@ -336,7 +336,7 @@
             title="Deshacer (Z)"
             class="inline-flex items-center gap-1.5 rounded-2xl border border-gray-500/40 bg-gray-500/10 px-4 py-3 text-sm font-semibold transition hover:bg-gray-500/20 disabled:opacity-35"
           >
-            <Icon path={mdiUndoVariant} size="20" />
+            <Icon icon={mdiUndoVariant} size="20" />
             <span>Deshacer</span>
           </button>
 
@@ -347,7 +347,7 @@
             title="Conservar foto (→)"
             class="inline-flex items-center gap-2 rounded-2xl border border-green-500/50 bg-green-500/15 px-5 py-3 text-sm font-bold text-green-300 transition hover:bg-green-500/25 disabled:opacity-40"
           >
-            <Icon path={mdiCheck} size="22" />
+            <Icon icon={mdiCheck} size="22" />
             <span>Conservar</span>
           </button>
         </div>

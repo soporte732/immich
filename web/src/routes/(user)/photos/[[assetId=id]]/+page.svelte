@@ -194,7 +194,7 @@
             class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition hover:bg-gray-500/15"
             onclick={() => setGroupMode('date')}
           >
-            <Icon path={mdiCalendarMonthOutline} size="16" />
+            <Icon icon={mdiCalendarMonthOutline} size="16" />
             <span>Por fecha</span>
           </button>
           <button
@@ -202,7 +202,7 @@
             class="inline-flex items-center gap-1.5 rounded-lg bg-immich-primary px-3 py-1.5 text-white shadow-sm"
             onclick={() => setGroupMode('person')}
           >
-            <Icon path={mdiAccountGroupOutline} size="16" />
+            <Icon icon={mdiAccountGroupOutline} size="16" />
             <span>Por persona</span>
           </button>
         </div>
@@ -255,7 +255,7 @@
                     class="absolute right-1.5 top-1.5 rounded-full bg-black/55 p-1 text-red-400"
                     title="Favorito"
                   >
-                    <Icon path={mdiHeart} size="14" />
+                    <Icon icon={mdiHeart} size="14" />
                   </span>
                 {/if}
               </div>
@@ -301,7 +301,7 @@
                 : 'hover:bg-gray-500/15'}"
               onclick={() => setGroupMode('date')}
             >
-              <Icon path={mdiCalendarMonthOutline} size="16" />
+              <Icon icon={mdiCalendarMonthOutline} size="16" />
               <span>Por fecha</span>
             </button>
             <button
@@ -311,7 +311,7 @@
                 : 'hover:bg-gray-500/15'}"
               onclick={() => setGroupMode('person')}
             >
-              <Icon path={mdiAccountGroupOutline} size="16" />
+              <Icon icon={mdiAccountGroupOutline} size="16" />
               <span>Por persona</span>
             </button>
           </div>
@@ -323,7 +323,7 @@
                 onclick={() => selectPerson(null)}
                 class="inline-flex items-center gap-1.5 rounded-xl border border-gray-500/30 bg-gray-500/10 px-3 py-1.5 text-xs font-semibold hover:bg-gray-500/20"
               >
-                <Icon path={mdiArrowLeft} size="16" />
+                <Icon icon={mdiArrowLeft} size="16" />
                 <span>Todas las personas</span>
               </button>
               <div class="inline-flex items-center gap-2 rounded-xl border border-immich-primary/40 bg-immich-primary/10 px-3 py-1">
