@@ -798,21 +798,22 @@ export class AssetRepository {
           .$if(!!options.userIds, (qb) =>
             qb.where((eb) => {
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
-              const conditions = [isOwner];
+              const hasShared =
+                options.sharedAlbumIds && options.sharedAlbumIds.length > 0
+                  ? eb.exists(
+                      eb
+                        .selectFrom('album_asset')
+                        .whereRef('album_asset.assetId', '=', 'asset.id')
+                        .where('album_asset.albumId', '=', anyUuid(options.sharedAlbumIds)),
+                    )
+                  : null;
+              if (options.personId && hasShared) {
+                return eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id'), hasShared]);
+              }
               if (options.personId) {
-                conditions.push(inSharedAlbum(auth.user.id, 'asset.id'));
+                return eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')]);
               }
-              if (options.sharedAlbumIds && options.sharedAlbumIds.length > 0) {
-                conditions.push(
-                  eb.exists(
-                    eb
-                      .selectFrom('album_asset')
-                      .whereRef('album_asset.assetId', '=', 'asset.id')
-                      .where('album_asset.albumId', '=', anyUuid(options.sharedAlbumIds)),
-                  ),
-                );
-              }
-              return conditions.length > 1 ? eb.or(conditions) : isOwner;
+              return hasShared ? eb.or([isOwner, hasShared]) : isOwner;
             }),
           )
           .$if(options.isFavorite !== undefined, (qb) => qb.where('asset.isFavorite', '=', options.isFavorite!))
@@ -916,21 +917,22 @@ export class AssetRepository {
           .$if(!!options.userIds, (qb) =>
             qb.where((eb) => {
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
-              const conditions = [isOwner];
+              const hasShared =
+                options.sharedAlbumIds && options.sharedAlbumIds.length > 0
+                  ? eb.exists(
+                      eb
+                        .selectFrom('album_asset')
+                        .whereRef('album_asset.assetId', '=', 'asset.id')
+                        .where('album_asset.albumId', '=', anyUuid(options.sharedAlbumIds)),
+                    )
+                  : null;
+              if (options.personId && hasShared) {
+                return eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id'), hasShared]);
+              }
               if (options.personId) {
-                conditions.push(inSharedAlbum(auth.user.id, 'asset.id'));
+                return eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')]);
               }
-              if (options.sharedAlbumIds && options.sharedAlbumIds.length > 0) {
-                conditions.push(
-                  eb.exists(
-                    eb
-                      .selectFrom('album_asset')
-                      .whereRef('album_asset.assetId', '=', 'asset.id')
-                      .where('album_asset.albumId', '=', anyUuid(options.sharedAlbumIds)),
-                  ),
-                );
-              }
-              return conditions.length > 1 ? eb.or(conditions) : isOwner;
+              return hasShared ? eb.or([isOwner, hasShared]) : isOwner;
             }),
           )
           .where((eb) =>

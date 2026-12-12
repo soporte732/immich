@@ -2,16 +2,16 @@ import {
   Column,
   CreateDateColumn,
   ForeignKeyColumn,
-  Generated,
   Table,
   Timestamp,
   Unique,
   UpdateDateColumn,
+  type Generated,
 } from '@immich/sql-tools';
 import { PrimaryGeneratedUuidV7Column, UpdatedAtTrigger } from 'src/decorators.js';
 import { UserTable } from 'src/schema/tables/user.table.js';
 
-@Table('secret_folder')
+@Table({ name: 'secret_folder' })
 @UpdatedAtTrigger('secret_folder_updatedAt')
 @Unique({ columns: ['userId', 'name'] })
 export class SecretFolderTable {
