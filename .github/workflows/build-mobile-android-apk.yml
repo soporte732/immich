@@ -28,10 +28,10 @@ jobs:
           java-version: '17'
           distribution: 'zulu'
 
-      - name: Setup Flutter 3.44.1
+      - name: Setup Flutter 3.47.2
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.1'
+          flutter-version: '3.47.2'
           cache: true
 
       - name: Install Flutter dependencies

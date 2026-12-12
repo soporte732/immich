@@ -28,9 +28,9 @@ fi
 
 if [[ -z "$BUNDLE_URL" ]]; then
   echo "Consultando ÃƒÂºltima versiÃƒÂ³n con bundle en GitHub ($REPO)..."
-  RELEASE_JSON="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${REPO}/releases?per_page=50")"
-  PARSED="$(node -e '
-    const releases = JSON.parse(process.argv[1]);
+  PARSED="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${REPO}/releases?per_page=50" | node -e '
+    const fs = require("fs");
+    const releases = JSON.parse(fs.readFileSync(0, "utf8"));
     const candidates = releases
       .filter(r => !r.draft)
       .map(r => {
@@ -44,7 +44,7 @@ if [[ -z "$BUNDLE_URL" ]]; then
       process.exit(0);
     }
     process.exit(1);
-  ' "$RELEASE_JSON")"
+  ')"
   TARGET_TAG="${PARSED%%|*}"
   BUNDLE_URL="${PARSED#*|}"
 fi
