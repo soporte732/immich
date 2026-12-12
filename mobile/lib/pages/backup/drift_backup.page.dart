@@ -90,7 +90,7 @@ class _DriftBackupPageState extends ConsumerState<DriftBackupPage> {
         return;
       }
 
-      if (syncSuccess == null) {
+      if (syncSuccess != true) {
         backupNotifier.updateSyncing(true);
         syncSuccess = await backupSyncManager.syncRemote();
         backupNotifier.updateSyncing(false);

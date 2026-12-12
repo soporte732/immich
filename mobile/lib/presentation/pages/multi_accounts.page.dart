@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
+import 'package:immich_mobile/providers/backup/backup_album.provider.dart';
+import 'package:immich_mobile/providers/backup/drift_backup.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/user.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
@@ -88,7 +91,7 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
       ref.read(websocketProvider.notifier).disconnect();
       await ref.read(multiAccountProvider.notifier).switchToAccount(target);
 
-      // Invalidate ALL API, user, auth & timeline providers so every widget binds to the new account
+      // Invalidate ALL API, user, auth, backup & timeline providers so every widget binds to the new account
       ref.invalidate(apiServiceProvider);
       invalidateAllApiRepositoryProviders(ref);
       ref.invalidate(userServiceProvider);
@@ -98,10 +101,12 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
       ref.invalidate(authProvider);
       ref.invalidate(serverInfoProvider);
       ref.invalidate(backgroundSyncProvider);
+      ref.invalidate(driftBackupProvider);
+      ref.invalidate(backupAlbumProvider);
 
-      // Await saveAuthInfo right here (just like LoginForm) so authProvider & currentUserProvider
-      // already hold the new account before TabShellRoute builds!
-      final saved = await ref.read(authProvider.notifier).saveAuthInfo(accessToken: target.accessToken);
+      // Await saveAuthInfo right here (just like LoginForm) using the active (possibly refreshed) token
+      final activeToken = Store.tryGet(StoreKey.accessToken) ?? target.accessToken;
+      final saved = await ref.read(authProvider.notifier).saveAuthInfo(accessToken: activeToken);
       final authState = ref.read(authProvider);
       Logger('MultiAccount').info(
         'Post-switch saveAuthInfo=$saved, authState=${authState.name} (${authState.userEmail}, id=${authState.userId})',
@@ -110,11 +115,18 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
       ref.read(websocketProvider.notifier).connect();
       unawaited(ref.read(serverInfoProvider.notifier).getServerInfo());
       final backgroundManager = ref.read(backgroundSyncProvider);
+      final backupNotifier = ref.read(driftBackupProvider.notifier);
       unawaited(
         Future.wait([
           backgroundManager.syncLocal(full: true),
           backgroundManager.syncRemote(),
-        ]).then((_) => backgroundManager.hashAssets()),
+        ]).then((_) async {
+          await backgroundManager.hashAssets();
+          final currentUser = Store.tryGet(StoreKey.currentUser);
+          if (currentUser != null && SettingsRepository.instance.appConfig.backup.enabled) {
+            unawaited(backupNotifier.startForegroundBackup(currentUser.id));
+          }
+        }),
       );
 
       if (mounted) {
@@ -135,6 +147,32 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
       }
     } finally {
       if (mounted) setState(() => _switching = false);
+    }
+  }
+
+  Future<void> _confirmSetBackupAccount(SavedAccount acc) async {
+    if (acc.isBackupAccount) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cuenta de copia de seguridad'),
+        content: Text(
+          '¿Asignar "${acc.displayName}" (${acc.email}) como la cuenta encargada de la copia de seguridad?\n\n'
+          'Solo esta cuenta podrá subir fotos y videos del dispositivo.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Asignar')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await ref.read(multiAccountProvider.notifier).setBackupAccount(acc);
+    ref.invalidate(driftBackupProvider);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Copia de seguridad asignada a "${acc.displayName}".')),
+      );
     }
   }
 
@@ -415,6 +453,17 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
                       children: [
                         if (isActive)
                           Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary, size: 20),
+                        IconButton(
+                          tooltip: acc.isBackupAccount
+                              ? 'Cuenta de respaldo principal'
+                              : 'Asignar copia de seguridad a esta cuenta',
+                          icon: Icon(
+                            acc.isBackupAccount ? Icons.cloud_done : Icons.cloud_outlined,
+                            color: acc.isBackupAccount ? Colors.green : null,
+                            size: 20,
+                          ),
+                          onPressed: _switching || acc.isBackupAccount ? null : () => _confirmSetBackupAccount(acc),
+                        ),
                         IconButton(
                           tooltip: 'PIN',
                           icon: Icon(acc.hasPin ? Icons.lock : Icons.lock_open, size: 19),

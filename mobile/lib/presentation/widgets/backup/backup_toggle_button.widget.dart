@@ -21,7 +21,7 @@ class BackupToggleButton extends ConsumerStatefulWidget {
 class BackupToggleButtonState extends ConsumerState<BackupToggleButton> with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
   late Animation<double> _gradientAnimation;
-  bool _isEnabled = false;
+  bool _updatingBackupAccount = false;
 
   @override
   void initState() {
@@ -32,8 +32,6 @@ class BackupToggleButtonState extends ConsumerState<BackupToggleButton> with Sin
       begin: 0,
       end: 1,
     ).animate(CurvedAnimation(parent: _animationController, curve: Curves.easeInOut));
-
-    _isEnabled = ref.read(appConfigProvider).backup.enabled;
   }
 
   @override
@@ -45,14 +43,37 @@ class BackupToggleButtonState extends ConsumerState<BackupToggleButton> with Sin
   Future<void> _onToggle(bool value) async {
     await ref.read(settingsProvider).write(.backupEnabled, value);
 
-    setState(() {
-      _isEnabled = value;
-    });
-
     if (value) {
       widget.onStart.call();
     } else {
       widget.onStop.call();
+    }
+  }
+
+  Future<void> _assignCurrentAccountForBackup(SavedAccount activeAcc, String prevBackupName) async {
+    if (_updatingBackupAccount) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cambiar cuenta de respaldo'),
+        content: Text(
+          '¿Asignar "${activeAcc.displayName}" para sincronizar la copia de seguridad?\n\n'
+          'Se desactivará la copia de seguridad en "$prevBackupName".',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Asignar y activar')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _updatingBackupAccount = true);
+    try {
+      await ref.read(multiAccountProvider.notifier).setBackupAccount(activeAcc, enableBackupIfActive: true);
+      widget.onStart.call();
+    } finally {
+      if (mounted) setState(() => _updatingBackupAccount = false);
     }
   }
 
@@ -66,9 +87,12 @@ class BackupToggleButtonState extends ConsumerState<BackupToggleButton> with Sin
 
     final errorCount = ref.watch(driftBackupProvider.select((state) => state.errorCount));
 
+    final isEnabled = ref.watch(appConfigProvider.select((config) => config.backup.enabled));
+
     final multiAccount = ref.watch(multiAccountProvider);
     final currentUser = Store.tryGet(StoreKey.currentUser);
     final currentEndpoint = Store.tryGet(StoreKey.serverEndpoint);
+    final activeAcc = multiAccount.activeAccount(userId: currentUser?.id, serverEndpoint: currentEndpoint);
     final isBackupAllowed = multiAccount.isBackupAllowedFor(
       userId: currentUser?.id,
       serverEndpoint: currentEndpoint,
@@ -158,10 +182,29 @@ class BackupToggleButtonState extends ConsumerState<BackupToggleButton> with Sin
                         ),
                         if (!isBackupAllowed)
                           Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              'Solo habilitado en $primaryBackupName',
-                              style: context.textTheme.labelMedium?.copyWith(color: context.colorScheme.onSurfaceVariant),
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Respaldo asignado a: $primaryBackupName',
+                                  style: context.textTheme.labelMedium?.copyWith(color: context.colorScheme.onSurfaceVariant),
+                                ),
+                                if (activeAcc != null) ...[
+                                  const SizedBox(height: 6),
+                                  OutlinedButton.icon(
+                                    onPressed: _updatingBackupAccount
+                                        ? null
+                                        : () => _assignCurrentAccountForBackup(activeAcc, primaryBackupName),
+                                    icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                                    label: Text(_updatingBackupAccount ? 'Cambiando...' : 'Usar esta cuenta'),
+                                    style: OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         if (errorCount > 0 && isBackupAllowed)
@@ -176,7 +219,7 @@ class BackupToggleButtonState extends ConsumerState<BackupToggleButton> with Sin
                     ),
                   ),
                   Switch.adaptive(
-                    value: isBackupAllowed && _isEnabled,
+                    value: isBackupAllowed && isEnabled,
                     onChanged: isBackupAllowed ? (value) => _onToggle(value) : null,
                   ),
                 ],

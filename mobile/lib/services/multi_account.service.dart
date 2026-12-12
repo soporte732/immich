@@ -546,8 +546,36 @@ class MultiAccountNotifier extends StateNotifier<MultiAccountState> {
     } catch (_) {}
 
     final updated = state.accounts.where((a) => a.id != target.id).toList();
+    if (target.isBackupAccount && updated.isNotEmpty && !updated.any((a) => a.isBackupAccount)) {
+      updated[0] = updated[0].copyWith(isBackupAccount: true);
+    }
     await _persist(updated);
     state = MultiAccountState(accounts: updated, loaded: true);
+  }
+
+  Future<void> setBackupAccount(SavedAccount target, {bool enableBackupIfActive = false}) async {
+    final updated = [
+      for (final acc in state.accounts) acc.copyWith(isBackupAccount: acc.id == target.id),
+    ];
+    await _persist(updated);
+    state = MultiAccountState(accounts: updated, loaded: true);
+
+    // Stop any running uploads from the previously designated account
+    await _ref.read(backgroundUploadServiceProvider).cancel();
+    _ref.read(foregroundUploadServiceProvider).cancel();
+
+    final currentUser = Store.tryGet(StoreKey.currentUser);
+    final currentEndpoint = Store.tryGet(StoreKey.serverEndpoint);
+    final active = state.activeAccount(userId: currentUser?.id, serverEndpoint: currentEndpoint);
+    final isTargetActive = active?.id == target.id;
+
+    if (isTargetActive && enableBackupIfActive) {
+      await _secureStorage.write(_kPrimaryBackupWasEnabledKey, '1');
+      await SettingsRepository.instance.write(SettingsKey.backupEnabled, true);
+    } else {
+      await _secureStorage.write(_kPrimaryBackupWasEnabledKey, '0');
+      await SettingsRepository.instance.write(SettingsKey.backupEnabled, false);
+    }
   }
 
   Future<void> setAccountHidden(SavedAccount target, bool hidden) async {
