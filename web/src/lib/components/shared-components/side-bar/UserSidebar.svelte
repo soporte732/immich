@@ -17,6 +17,8 @@
     mdiFolderLock,
     mdiFolderLockOutline,
     mdiFolderOutline,
+    mdiFolderZip,
+    mdiFolderZipOutline,
     mdiHeart,
     mdiHeartOutline,
     mdiImageAlbum,
@@ -114,6 +116,13 @@
     href="/secret-folders"
     icon={mdiFolderLockOutline}
     activeIcon={mdiFolderLock}
+  />
+
+  <NavbarItem
+    title="Importar Takeout"
+    href="/takeout-import"
+    icon={mdiFolderZipOutline}
+    activeIcon={mdiFolderZip}
   />
 
   {#if featureFlagsManager.value.trash}
