@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { AssetVisibility } from 'src/enum.js';
-import { DB } from 'src/schema/index.js';
+import { type DB } from 'src/schema/index.js';
 
 export interface SecretFolderWithCount {
   id: string;

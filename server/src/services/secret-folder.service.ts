@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { AuthDto } from 'src/dtos/auth.dto.js';
+import { type AuthDto } from 'src/dtos/auth.dto.js';
 import {
   SecretFolderAssetItemDto,
   SecretFolderCreateDto,

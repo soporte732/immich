@@ -14,8 +14,8 @@ import {
   Res,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { NextFunction, Response } from 'express';
-import { AuthDto } from 'src/dtos/auth.dto.js';
+import { type NextFunction, type Response } from 'express';
+import { type AuthDto } from 'src/dtos/auth.dto.js';
 import {
   SecretFolderAssetItemDto,
   SecretFolderAssetsDto,

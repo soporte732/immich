@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Authenticated } from 'src/middleware/auth.guard.js';
-import { ForkUpdaterService, ForkUpdateStatusDto } from 'src/services/fork-updater.service.js';
+import { ForkUpdaterService, type ForkUpdateStatusDto } from 'src/services/fork-updater.service.js';
 
 @ApiExcludeController()
 @Controller('fork-updater')
