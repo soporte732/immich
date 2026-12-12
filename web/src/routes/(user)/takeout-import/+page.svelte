@@ -84,6 +84,7 @@
   let lastImport = $state<LastImportRecord | null>(null);
   let reverting = $state(false);
   let revertStatus = $state('');
+  let revertByZipProgress = $state({ scanned: 0, total: 0, matched: 0, deleted: 0 });
 
   function loadLastImportRecord() {
     try {
@@ -576,6 +577,130 @@
     }
   }
 
+  async function revertBySelectedZips() {
+    if (reverting || running || items.length === 0) return;
+
+    const targetItems = items.filter((i) => (!skipVideos || !i.isVideo) && (!skipTrashed || !i.isTrashedPath));
+    if (targetItems.length === 0) {
+      addLog('No hay archivos seleccionados en el ZIP para buscar y borrar.');
+      return;
+    }
+
+    if (
+      !confirm(
+        `Se buscarán en Immich los ${targetItems.length} archivo(s) del ZIP seleccionado (por huella SHA-1) para enviarlos a la papelera.\n\nAntes de borrar se te mostrará cuántos se encontraron para confirmar.\n\n¿Iniciar búsqueda?`,
+      )
+    ) {
+      return;
+    }
+
+    reverting = true;
+    cancelled = false;
+    revertByZipProgress = { scanned: 0, total: targetItems.length, matched: 0, deleted: 0 };
+    revertStatus = `Buscando archivos del ZIP en Immich (0/${targetItems.length})...`;
+    addLog(`Iniciando búsqueda en Immich de ${targetItems.length} archivo(s) desde ${selectedZips.length} ZIP(s)...`);
+
+    const matchedAssetIds = new Set<string>();
+    const pendingBatch: { id: string; checksum: string; fileName: string }[] = [];
+    let scanErrors = 0;
+
+    async function flushCheckBatch() {
+      if (pendingBatch.length === 0) return;
+      const batch = pendingBatch.splice(0, pendingBatch.length);
+      try {
+        const res = await checkBulkUpload({
+          assetBulkUploadCheckDto: {
+            assets: batch.map((b) => ({ id: b.id, checksum: b.checksum })),
+          },
+        });
+        for (const r of res.results) {
+          if (r.action === AssetUploadAction.Reject && r.assetId) {
+            matchedAssetIds.add(r.assetId);
+          }
+        }
+      } catch (e) {
+        scanErrors += batch.length;
+        addLog(`Error verificando lote en Immich: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      revertByZipProgress = { ...revertByZipProgress, matched: matchedAssetIds.size };
+    }
+
+    try {
+      for (let i = 0; i < targetItems.length; i++) {
+        if (cancelled) break;
+        const item = targetItems[i];
+        currentFileLabel = item.fileName;
+        try {
+          const blob = await extractZipEntryBlob(item.entry, item.mimeType);
+          const mediaFile = new File([blob], item.fileName, { type: item.mimeType });
+          const checksum = await hashBlobWithWorker(mediaFile);
+          pendingBatch.push({ id: item.id, checksum, fileName: item.fileName });
+          if (pendingBatch.length >= 25) {
+            await flushCheckBatch();
+          }
+        } catch (e) {
+          scanErrors++;
+          addLog(`Error leyendo "${item.fileName}" del ZIP: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        revertByZipProgress = {
+          ...revertByZipProgress,
+          scanned: i + 1,
+          matched: matchedAssetIds.size,
+        };
+        revertStatus = `Buscando archivos del ZIP en Immich (${i + 1}/${targetItems.length}) · encontrados: ${matchedAssetIds.size}`;
+      }
+
+      if (!cancelled) {
+        await flushCheckBatch();
+      }
+
+      if (cancelled) {
+        addLog('Búsqueda para revertir por ZIP cancelada por el usuario.');
+        return;
+      }
+
+      const idsToDelete = Array.from(matchedAssetIds);
+      if (idsToDelete.length === 0) {
+        addLog(
+          `Búsqueda finalizada: no se encontró ninguno de los ${targetItems.length} archivo(s) del ZIP en tu biblioteca de Immich${scanErrors > 0 ? ` (${scanErrors} errores)` : ''}.`,
+        );
+        return;
+      }
+
+      if (
+        !confirm(
+          `Se encontraron ${idsToDelete.length} archivo(s) del ZIP en tu biblioteca de Immich (de ${targetItems.length} revisados).\n\n¿Enviar estos ${idsToDelete.length} archivo(s) a la papelera de Immich?`,
+        )
+      ) {
+        addLog(`Eliminación cancelada por el usuario (${idsToDelete.length} coincidencia(s) sin borrar).`);
+        return;
+      }
+
+      let deletedCount = 0;
+      let deleteErrors = 0;
+      for (let i = 0; i < idsToDelete.length; i += 200) {
+        const chunk = idsToDelete.slice(i, i + 200);
+        revertStatus = `Enviando a papelera (${Math.min(i + chunk.length, idsToDelete.length)}/${idsToDelete.length})...`;
+        try {
+          await deleteAssets({ assetBulkDeleteDto: { ids: chunk, force: false } });
+          deletedCount += chunk.length;
+          revertByZipProgress = { ...revertByZipProgress, deleted: deletedCount };
+        } catch (e) {
+          deleteErrors++;
+          addLog(`Error enviando lote a papelera: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+
+      addLog(
+        `Reversión por ZIP completada: ${deletedCount} de ${idsToDelete.length} archivo(s) enviados a papelera (${scanErrors + deleteErrors} errores).`,
+      );
+    } finally {
+      currentFileLabel = '';
+      reverting = false;
+      revertStatus = '';
+    }
+  }
+
   function downloadLog() {
     const blob = new Blob([logs.slice().reverse().join('\n')], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -640,14 +765,15 @@
         type="file"
         accept=".zip,application/zip"
         multiple
-        disabled={running || scanning}
+        disabled={running || scanning || reverting}
         class="hidden"
         onchange={(e) => handleFilesSelected((e.currentTarget as HTMLInputElement).files)}
       />
       <label
         for="takeout-zip-input"
         class="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-immich-primary px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 {running ||
-        scanning
+        scanning ||
+        reverting
           ? 'pointer-events-none opacity-50'
           : ''}"
       >
@@ -722,7 +848,7 @@
         </div>
 
         <div class="mt-4 flex flex-wrap gap-2">
-          {#if !running}
+          {#if !running && !reverting}
             <button
               type="button"
               class="rounded-xl bg-immich-primary px-5 py-2 text-sm font-semibold text-white hover:opacity-90"
@@ -730,7 +856,14 @@
             >
               Iniciar importación ({effectiveCount})
             </button>
-          {:else}
+            <button
+              type="button"
+              class="rounded-xl border border-red-500/50 bg-red-500/15 px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-500/25"
+              onclick={revertBySelectedZips}
+            >
+              Buscar y borrar archivos de este ZIP ({effectiveCount})
+            </button>
+          {:else if running}
             <button
               type="button"
               class="rounded-xl border border-gray-500/40 px-4 py-2 text-sm font-medium"
@@ -745,9 +878,41 @@
             >
               Cancelar
             </button>
+          {:else if reverting}
+            <button
+              type="button"
+              class="rounded-xl border border-red-500/40 px-4 py-2 text-sm font-medium text-red-400"
+              onclick={() => (cancelled = true)}
+            >
+              Cancelar búsqueda
+            </button>
           {/if}
         </div>
       </div>
+
+      <!-- Progreso de reversión por ZIP -->
+      {#if reverting && revertByZipProgress.total > 0}
+        <div class="mb-6 rounded-xl border border-red-500/35 bg-red-500/10 p-4">
+          <div class="mb-2 flex items-center justify-between text-sm">
+            <span class="truncate font-medium">{revertStatus || `Revisando: ${currentFileLabel}`}</span>
+            <span class="shrink-0 font-semibold">
+              {revertByZipProgress.scanned} / {revertByZipProgress.total} ({Math.round(
+                (revertByZipProgress.scanned / revertByZipProgress.total) * 100,
+              )}%)
+            </span>
+          </div>
+          <div class="h-2.5 w-full overflow-hidden rounded-full bg-gray-500/25">
+            <div
+              class="h-full bg-red-500 transition-all duration-200"
+              style={`width: ${Math.round((revertByZipProgress.scanned / revertByZipProgress.total) * 100)}%`}
+            ></div>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-4 text-xs">
+            <div>Encontrados en Immich: <strong class="text-red-300">{revertByZipProgress.matched}</strong></div>
+            <div>Enviados a papelera: <strong>{revertByZipProgress.deleted}</strong></div>
+          </div>
+        </div>
+      {/if}
 
       <!-- Progreso -->
       {#if running || stats.processed > 0}
