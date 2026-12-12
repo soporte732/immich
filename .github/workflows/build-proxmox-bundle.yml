@@ -37,7 +37,7 @@ jobs:
         run: pnpm --filter immich check
 
       - name: Run SecretFolderService unit tests
-        run: pnpm --filter immich test -- --run src/services/secret-folder.service.spec.ts
+        run: pnpm --filter immich exec vitest run --config test/vitest.config.mjs src/services/secret-folder.service.spec.ts
 
       - name: Build Proxmox LXC deployment bundle
         run: bash deploy/build-release-bundle.sh immich-fork-deploy.tar.gz

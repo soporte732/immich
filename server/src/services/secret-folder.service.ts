@@ -9,7 +9,7 @@ import {
   SecretFolderUpdateDto,
 } from 'src/dtos/secret-folder.dto.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
-import { SecretFolderRepository, SecretFolderWithCount } from 'src/repositories/secret-folder.repository.js';
+import { SecretFolderRepository, type SecretFolderWithCount } from 'src/repositories/secret-folder.repository.js';
 import { asDateTimeString } from 'src/utils/date.js';
 
 const BCRYPT_ROUNDS = 10;
