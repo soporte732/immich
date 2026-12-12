@@ -1,8 +1,8 @@
 import { BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { AuthDto } from 'src/dtos/auth.dto';
-import { CryptoRepository } from 'src/repositories/crypto.repository';
-import { SecretFolderRepository } from 'src/repositories/secret-folder.repository';
-import { SecretFolderService } from 'src/services/secret-folder.service';
+import { AuthDto } from 'src/dtos/auth.dto.js';
+import { CryptoRepository } from 'src/repositories/crypto.repository.js';
+import { SecretFolderRepository } from 'src/repositories/secret-folder.repository.js';
+import { SecretFolderService } from 'src/services/secret-folder.service.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe(SecretFolderService.name, () => {

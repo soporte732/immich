@@ -8,8 +8,8 @@ import {
   Unique,
   UpdateDateColumn,
 } from '@immich/sql-tools';
-import { PrimaryGeneratedUuidV7Column, UpdatedAtTrigger } from 'src/decorators';
-import { UserTable } from 'src/schema/tables/user.table';
+import { PrimaryGeneratedUuidV7Column, UpdatedAtTrigger } from 'src/decorators.js';
+import { UserTable } from 'src/schema/tables/user.table.js';
 
 @Table('secret_folder')
 @UpdatedAtTrigger('secret_folder_updatedAt')

@@ -1,27 +1,27 @@
 <script lang="ts">
-  import AdminPageLayout from '$lib/components/layouts/AdminPageLayout.svelte';
-  import MaintenanceBackupsList from '$lib/components/maintenance/MaintenanceBackupsList.svelte';
-  import OnEvents from '$lib/components/OnEvents.svelte';
-  import ServerStatisticsCard from '$lib/components/server-statistics/ServerStatisticsCard.svelte';
-  import SettingAccordion from '$lib/components/shared-components/settings/SettingAccordion.svelte';
-  import { Route } from '$lib/route';
-  import { handleCreateJob } from '$lib/services/job.service';
-  import { getMaintenanceAdminActions } from '$lib/services/maintenance.service';
+  import OnEvents from '#lib/components/OnEvents.svelte';
+  import AdminPageLayout from '#lib/components/layouts/AdminPageLayout.svelte';
+  import MaintenanceBackupsList from '#lib/components/maintenance/MaintenanceBackupsList.svelte';
+  import ServerStatisticsCard from '#lib/components/server-statistics/ServerStatisticsCard.svelte';
+  import SettingAccordion from '#lib/components/shared-components/settings/SettingAccordion.svelte';
+  import { Route } from '#lib/route.ts';
+  import { handleCreateJob } from '#lib/services/job.service.ts';
+  import { getMaintenanceAdminActions } from '#lib/services/maintenance.service.ts';
   import {
-    getIntegrityReportSummary,
-    getQueuesLegacy,
     IntegrityReport,
     ManualJobName,
+    getIntegrityReportSummary,
+    getQueuesLegacy,
     type IntegrityReportSummaryResponseDto,
     type JobCreateDto,
     type QueuesResponseLegacyDto,
   } from '@immich/sdk';
-  import { Button, HStack, Text } from '@immich/ui';
+  import { Button, Container, HStack, Text } from '@immich/ui';
   import { mdiRefresh } from '@mdi/js';
   import { onMount } from 'svelte';
   import { t, type Translations } from 'svelte-i18n';
-  import type { PageData } from './$types';
   import { SvelteSet } from 'svelte/reactivity';
+  import type { PageData } from './$types';
 
   type Props = {
     data: PageData;
@@ -98,18 +98,20 @@
   });
 
   const onJobCreate = ({ dto }: { dto: JobCreateDto }) => {
-    if ((Object.values(jobNames).includes(dto.name) || Object.values(refreshJobNames).includes(dto.name)) && jobs) {
-      activeJobs.add(dto.name);
-      jobs.integrityCheck.queueStatus.isActive = true;
+    if (!((Object.values(jobNames).includes(dto.name) || Object.values(refreshJobNames).includes(dto.name)) && jobs)) {
+      return;
     }
+
+    activeJobs.add(dto.name);
+    jobs.integrityCheck.queueStatus.isActive = true;
   };
 </script>
 
 <OnEvents {onJobCreate} />
 
 <AdminPageLayout breadcrumbs={[{ title: data.meta.title }]} actions={[StartMaintenance]}>
-  <section id="setting-content" class="flex place-content-center sm:mx-4">
-    <section class="w-full pb-4 sm:w-5/6 md:w-[850px]">
+  <Container size="large" center class="my-4 flex flex-col gap-6">
+    <section class="w-full pb-4">
       <HStack>
         <Text size="small">{$t('admin.maintenance_integrity_report')}</Text>
         <Button
@@ -141,7 +143,7 @@
           <ServerStatisticsCard
             title={$t(getReportTypeTranslation(reportType))}
             tooltip={$t(getReportTypeDescriptionKey(reportType))}
-            valuePromise={{ value: integrityReport[reportType] }}
+            value={integrityReport[reportType]}
           >
             {#snippet footer()}
               <HStack gap={1} class="justify-between">
@@ -165,22 +167,15 @@
                     disabled={activeJobs.has(refreshJobNames[reportType])}>{$t('refresh')}</Button
                   >
                 </HStack>
-                <Button
-                  href={`${Route.systemMaintenanceIntegrityReport({
-                    reportType,
-                  })}`}
-                  size="tiny">{$t('view')}</Button
-                >
+                <Button href={Route.systemMaintenanceIntegrityReport({ reportType })} size="tiny">{$t('view')}</Button>
               </HStack>
             {/snippet}
           </ServerStatisticsCard>
         {/each}
       </div>
     </section>
-  </section>
 
-  <section id="setting-content" class="flex place-content-center sm:mx-4">
-    <section class="w-full pb-28 sm:w-5/6 md:w-212.5">
+    <section class="w-full pb-28">
       <Text size="small">{$t('admin.maintenance_backup_management')}</Text>
 
       <SettingAccordion
@@ -192,5 +187,5 @@
         <MaintenanceBackupsList backups={data.backups} expectedVersion={data.expectedVersion} />
       </SettingAccordion>
     </section>
-  </section>
+  </Container>
 </AdminPageLayout>

@@ -1,6 +1,6 @@
 import { CreateDateColumn, ForeignKeyColumn, Generated, Table, Timestamp } from '@immich/sql-tools';
-import { AssetTable } from 'src/schema/tables/asset.table';
-import { SecretFolderTable } from 'src/schema/tables/secret-folder.table';
+import { AssetTable } from 'src/schema/tables/asset.table.js';
+import { SecretFolderTable } from 'src/schema/tables/secret-folder.table.js';
 
 @Table('secret_folder_asset')
 export class SecretFolderAssetTable {

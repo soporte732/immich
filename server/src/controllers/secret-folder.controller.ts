@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { NextFunction, Response } from 'express';
-import { AuthDto } from 'src/dtos/auth.dto';
+import { AuthDto } from 'src/dtos/auth.dto.js';
 import {
   SecretFolderAssetItemDto,
   SecretFolderAssetsDto,
@@ -24,14 +24,14 @@ import {
   SecretFolderUnlockDto,
   SecretFolderUnlockResponseDto,
   SecretFolderUpdateDto,
-} from 'src/dtos/secret-folder.dto';
-import { AssetMediaSize } from 'src/dtos/asset-media.dto';
-import { Auth, Authenticated } from 'src/middleware/auth.guard';
-import { AssetMediaService } from 'src/services/asset-media.service';
-import { LoggingRepository } from 'src/repositories/logging.repository';
-import { SecretFolderService } from 'src/services/secret-folder.service';
-import { ImmichFileResponse, sendFile } from 'src/utils/file';
-import { UUIDv7ParamDto } from 'src/validation';
+} from 'src/dtos/secret-folder.dto.js';
+import { AssetMediaSize } from 'src/dtos/asset-media.dto.js';
+import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
+import { AssetMediaService } from 'src/services/asset-media.service.js';
+import { LoggingRepository } from 'src/repositories/logging.repository.js';
+import { SecretFolderService } from 'src/services/secret-folder.service.js';
+import { ImmichFileResponse, sendFile } from 'src/utils/file.js';
+import { UUIDv7ParamDto } from 'src/validation.js';
 
 const SECRET_FOLDER_TOKEN_HEADER = 'x-secret-folder-token';
 

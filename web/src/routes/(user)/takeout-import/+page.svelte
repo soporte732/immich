@@ -1,13 +1,13 @@
 <script lang="ts">
-  import UserPageLayout from '$lib/components/layouts/UserPageLayout.svelte';
+  import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
   import {
     buildTakeoutPlan,
     parseDateFromFilename,
     parseTakeoutJson,
     type TakeoutJsonMetadata,
     type TakeoutMediaItem,
-  } from '$lib/utils/takeout-parser';
-  import { extractZipEntryBlob, readZipEntries, type ZipEntry } from '$lib/utils/takeout-zip';
+  } from '#lib/utils/takeout-parser.ts';
+  import { extractZipEntryBlob, readZipEntries, type ZipEntry } from '#lib/utils/takeout-zip.ts';
   import {
     AssetUploadAction,
     AssetVisibility,
@@ -73,7 +73,7 @@
 
   function hashBlobWithWorker(file: File): Promise<string> {
     return new Promise<string>((resolve, reject) => {
-      const worker = new Worker(new URL('$lib/workers/hash-file.ts', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('../../../lib/workers/hash-file.ts', import.meta.url), { type: 'module' });
       worker.addEventListener('message', ({ data }: MessageEvent<{ result?: string; error?: string }>) => {
         worker.terminate();
         if (data.error) reject(new Error(data.error));

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { AuthDto } from 'src/dtos/auth.dto';
+import { AuthDto } from 'src/dtos/auth.dto.js';
 import {
   SecretFolderAssetItemDto,
   SecretFolderCreateDto,
@@ -7,10 +7,10 @@ import {
   SecretFolderUnlockDto,
   SecretFolderUnlockResponseDto,
   SecretFolderUpdateDto,
-} from 'src/dtos/secret-folder.dto';
-import { CryptoRepository } from 'src/repositories/crypto.repository';
-import { SecretFolderRepository, SecretFolderWithCount } from 'src/repositories/secret-folder.repository';
-import { asDateTimeString } from 'src/utils/date';
+} from 'src/dtos/secret-folder.dto.js';
+import { CryptoRepository } from 'src/repositories/crypto.repository.js';
+import { SecretFolderRepository, SecretFolderWithCount } from 'src/repositories/secret-folder.repository.js';
+import { asDateTimeString } from 'src/utils/date.js';
 
 const BCRYPT_ROUNDS = 10;
 const UNLOCK_TTL_SECONDS = 15 * 60;
@@ -53,10 +53,10 @@ export class SecretFolderService {
     try {
       const payload = this.cryptoRepository.verifyJwt<SecretFolderTokenPayload>(token, this.getJwtSecret());
       if (payload.purpose !== 'secret-folder' || payload.sub !== auth.user.id || payload.folderId !== folderId) {
-        throw new UnauthorizedException('Token de carpeta secreta inválido para este usuario o carpeta.');
+        throw new UnauthorizedException('Token de carpeta secreta invÃ¡lido para este usuario o carpeta.');
       }
     } catch {
-      throw new UnauthorizedException('La sesión de la carpeta secreta expiró o es inválida. Ingresa el PIN nuevamente.');
+      throw new UnauthorizedException('La sesiÃ³n de la carpeta secreta expirÃ³ o es invÃ¡lida. Ingresa el PIN nuevamente.');
     }
   }
 

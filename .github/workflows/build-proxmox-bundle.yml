@@ -45,7 +45,7 @@ jobs:
       - name: Upload Proxmox bundle artifact
         uses: actions/upload-artifact@v4
         with:
-          name: immich-fork-proxmox-v3.0.1
+          name: immich-fork-proxmox-v3.4.1
           path: immich-fork-deploy.tar.gz
 
       - name: Publish GitHub Release on tag
@@ -55,3 +55,5 @@ jobs:
           files: |
             immich-fork-deploy.tar.gz
             deploy/deploy-proxmox-lxc.sh
+            deploy/fork-updater.sh
+            deploy/setup-auto-updater.sh
