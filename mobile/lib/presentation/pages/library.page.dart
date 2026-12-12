@@ -7,6 +7,7 @@ import 'package:immich_mobile/extensions/asyncvalue_extensions.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/pages/multi_accounts.page.dart';
+import 'package:immich_mobile/presentation/pages/photo_review.page.dart';
 import 'package:immich_mobile/presentation/pages/secret_folders.page.dart';
 import 'package:immich_mobile/presentation/widgets/images/local_album_thumbnail.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
@@ -466,6 +467,13 @@ class _QuickAccessButtonList extends ConsumerWidget {
         title: 'Carpetas secretas',
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => const SecretFoldersPage()),
+        ),
+      ),
+      _QuickAccessItem(
+        leading: const Icon(Icons.style_outlined, size: 26),
+        title: 'Aprobar fotos al azar',
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const PhotoReviewPage()),
         ),
       ),
       for (final partner in partners)

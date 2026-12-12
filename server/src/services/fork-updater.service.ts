@@ -78,7 +78,7 @@ export class ForkUpdaterService {
   }
 
   private async fetchLatestBundleRelease(): Promise<{ release: GithubRelease; bundleUrl: string } | null> {
-    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=20`, {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=50`, {
       headers: {
         Accept: 'application/vnd.github+json',
         'User-Agent': 'immich-fork-updater',
@@ -91,12 +91,22 @@ export class ForkUpdaterService {
     }
 
     const releases = (await res.json()) as GithubRelease[];
+    const candidates: { release: GithubRelease; bundleUrl: string; publishedMs: number }[] = [];
     for (const release of releases) {
       if (release.draft) continue;
       const bundle = release.assets?.find((a) => a.name === 'immich-fork-deploy.tar.gz');
       if (bundle) {
-        return { release, bundleUrl: bundle.browser_download_url };
+        const publishedMs = release.published_at ? Date.parse(release.published_at) : 0;
+        candidates.push({
+          release,
+          bundleUrl: bundle.browser_download_url,
+          publishedMs: Number.isNaN(publishedMs) ? 0 : publishedMs,
+        });
       }
+    }
+    candidates.sort((a, b) => b.publishedMs - a.publishedMs);
+    if (candidates.length > 0) {
+      return { release: candidates[0].release, bundleUrl: candidates[0].bundleUrl };
     }
     return null;
   }

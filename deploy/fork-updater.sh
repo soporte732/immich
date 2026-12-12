@@ -28,13 +28,20 @@ fi
 
 if [[ -z "$BUNDLE_URL" ]]; then
   echo "Consultando ÃƒÂºltima versiÃƒÂ³n con bundle en GitHub ($REPO)..."
-  RELEASE_JSON="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${REPO}/releases?per_page=20")"
+  RELEASE_JSON="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${REPO}/releases?per_page=50")"
   PARSED="$(node -e '
     const releases = JSON.parse(process.argv[1]);
-    for (const r of releases) {
-      if (r.draft) continue;
-      const a = (r.assets || []).find(x => x.name === "immich-fork-deploy.tar.gz");
-      if (a) { console.log(r.tag_name + "|" + a.browser_download_url); process.exit(0); }
+    const candidates = releases
+      .filter(r => !r.draft)
+      .map(r => {
+        const a = (r.assets || []).find(x => x.name === "immich-fork-deploy.tar.gz");
+        return a ? { tag: r.tag_name, url: a.browser_download_url, ts: Date.parse(r.published_at || "") || 0 } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.ts - a.ts);
+    if (candidates.length > 0) {
+      console.log(candidates[0].tag + "|" + candidates[0].url);
+      process.exit(0);
     }
     process.exit(1);
   ' "$RELEASE_JSON")"

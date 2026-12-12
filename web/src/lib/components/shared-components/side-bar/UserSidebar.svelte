@@ -129,6 +129,13 @@
   />
 
   <NavbarItem
+    title="Aprobar fotos"
+    href="/photo-review"
+    icon={mdiCardsOutline}
+    activeIcon={mdiCards}
+  />
+
+  <NavbarItem
     title="Importar Takeout"
     href="/takeout-import"
     icon={mdiFolderZipOutline}
