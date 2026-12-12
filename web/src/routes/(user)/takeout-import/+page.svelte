@@ -27,6 +27,7 @@
     duplicatesUpdated: number;
     duplicatesSkipped: number;
     trashedSkipped: number;
+    videosSkipped: number;
     errors: number;
   }
 
@@ -41,6 +42,7 @@
   let applyExtraMetadata = $state(true);
   let createAlbumsFromFolders = $state(true);
   let skipTrashed = $state(true);
+  let skipVideos = $state(false);
 
   // Estado de ejecución
   let running = $state(false);
@@ -54,6 +56,7 @@
     duplicatesUpdated: 0,
     duplicatesSkipped: 0,
     trashedSkipped: 0,
+    videosSkipped: 0,
     errors: 0,
   });
   let logs = $state<string[]>([]);
@@ -69,6 +72,9 @@
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   });
+  const effectiveCount = $derived(
+    items.filter((i) => (!skipVideos || !i.isVideo) && (!skipTrashed || !i.isTrashedPath)).length,
+  );
   const progressPercent = $derived(stats.total > 0 ? Math.round((stats.processed / stats.total) * 100) : 0);
 
   function hashBlobWithWorker(file: File): Promise<string> {
@@ -120,6 +126,7 @@
         duplicatesUpdated: 0,
         duplicatesSkipped: 0,
         trashedSkipped: 0,
+        videosSkipped: 0,
         errors: 0,
       };
       addLog(
@@ -183,6 +190,7 @@
       duplicatesUpdated: 0,
       duplicatesSkipped: 0,
       trashedSkipped: 0,
+      videosSkipped: 0,
       errors: 0,
     };
 
@@ -231,6 +239,11 @@
       if (cancelled) break;
 
       currentFileLabel = item.fileName;
+
+      if (skipVideos && item.isVideo) {
+        stats = { ...stats, processed: stats.processed + 1, videosSkipped: stats.videosSkipped + 1 };
+        continue;
+      }
 
       try {
         // 1. Parse paired JSON if present
@@ -489,6 +502,10 @@
             <input type="checkbox" bind:checked={skipTrashed} disabled={running} />
             <span>Omitir elementos en Papelera ({trashedCount})</span>
           </label>
+          <label class="flex cursor-pointer items-center gap-2.5">
+            <input type="checkbox" bind:checked={skipVideos} disabled={running} />
+            <span>Ignorar videos y subir solo imágenes ({videoCount} videos)</span>
+          </label>
         </div>
 
         <div class="mt-4 flex flex-wrap gap-2">
@@ -498,7 +515,7 @@
               class="rounded-xl bg-immich-primary px-5 py-2 text-sm font-semibold text-white hover:opacity-90"
               onclick={startImport}
             >
-              Iniciar importación ({items.length})
+              Iniciar importación ({effectiveCount})
             </button>
           {:else}
             <button
@@ -540,10 +557,11 @@
             ></div>
           </div>
 
-          <div class="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
+          <div class="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-6">
             <div>Subidos: <strong class="text-green-500">{stats.uploaded}</strong></div>
             <div>Duplicados actualizados: <strong class="text-blue-400">{stats.duplicatesUpdated}</strong></div>
             <div>Duplicados omitidos: <strong>{stats.duplicatesSkipped}</strong></div>
+            <div>Videos omitidos: <strong>{stats.videosSkipped}</strong></div>
             <div>Papelera omitida: <strong>{stats.trashedSkipped}</strong></div>
             <div>Errores: <strong class={stats.errors > 0 ? 'text-red-400' : ''}>{stats.errors}</strong></div>
           </div>
