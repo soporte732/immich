@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Actualizador seguro del fork de Immich dentro de un CT Proxmox (/opt/immich).
-# DiseÃ±ado para ejecutarse como root vÃ­a immich-fork-updater.service o manualmente.
+# DiseÃƒÂ±ado para ejecutarse como root vÃƒÂ­a immich-fork-updater.service o manualmente.
 
 REPO="${IMMICH_FORK_GITHUB_REPO:-soporte732/immich}"
 TARGET_FILE="/tmp/immich-fork-update-target.env"
@@ -11,8 +11,9 @@ TMP_BUNDLE="/tmp/immich-fork-deploy-next.tar.gz"
 BACKUP_DIR="/opt/immich/backup-prev"
 VERSION_FILE="/opt/immich/app/.fork-version"
 
-exec > >(tee "$LOG_FILE") 2>&1
+touch "$LOG_FILE"
 chmod 644 "$LOG_FILE" || true
+exec > >(tee "$LOG_FILE") 2>&1
 
 echo "=== Immich Fork Updater ($(date '+%Y-%m-%d %H:%M:%S')) ==="
 
@@ -26,7 +27,7 @@ if [[ -f "$TARGET_FILE" ]]; then
 fi
 
 if [[ -z "$BUNDLE_URL" ]]; then
-  echo "Consultando Ãºltima versiÃ³n con bundle en GitHub ($REPO)..."
+  echo "Consultando ÃƒÂºltima versiÃƒÂ³n con bundle en GitHub ($REPO)..."
   RELEASE_JSON="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${REPO}/releases?per_page=20")"
   PARSED="$(node -e '
     const releases = JSON.parse(process.argv[1]);
@@ -41,7 +42,7 @@ if [[ -z "$BUNDLE_URL" ]]; then
   BUNDLE_URL="${PARSED#*|}"
 fi
 
-echo "VersiÃ³n destino: ${TARGET_TAG:-desconocida}"
+echo "VersiÃƒÂ³n destino: ${TARGET_TAG:-desconocida}"
 echo "Descargando: $BUNDLE_URL"
 rm -f "$TMP_BUNDLE"
 curl -fL --retry 3 --connect-timeout 15 -o "$TMP_BUNDLE" "$BUNDLE_URL"
@@ -57,7 +58,7 @@ mkdir -p "$BACKUP_DIR"
 [[ -d /opt/immich/app/www ]] && cp -a /opt/immich/app/www "$BACKUP_DIR/"
 [[ -f "$VERSION_FILE" ]] && cp -a "$VERSION_FILE" "$BACKUP_DIR/.fork-version"
 
-echo "Extrayendo nueva versiÃ³n en /opt/immich/app..."
+echo "Extrayendo nueva versiÃƒÂ³n en /opt/immich/app..."
 rm -rf /opt/immich/app/dist /opt/immich/app/www
 mkdir -p /opt/immich/app/dist /opt/immich/app/www /build
 tar -xzf "$TMP_BUNDLE" -C /opt/immich/app
@@ -73,23 +74,23 @@ fi
 echo "Iniciando immich-web.service..."
 systemctl start immich-web.service
 
-echo "Esperando respuesta de http://127.0.0.1:2283/api/server/ping (hasta 30s)..."
+echo "Esperando respuesta de http://127.0.0.1:2283/api/server/ping (hasta 90s)..."
 OK=0
-for i in $(seq 1 15); do
+for i in $(seq 1 45); do
   sleep 2
   if curl -fsS http://127.0.0.1:2283/api/server/ping >/dev/null 2>&1; then
     OK=1
     break
   fi
-  echo "  esperando... (${i}/15)"
+  echo "  esperando... (${i}/45)"
 done
 
 if [[ "$OK" -eq 1 ]]; then
-  echo "OK: Immich actualizado correctamente a ${TARGET_TAG:-nueva versiÃ³n}."
+  echo "OK: Immich actualizado correctamente a ${TARGET_TAG:-nueva versiÃƒÂ³n}."
   exit 0
 fi
 
-echo "ERROR: Immich no respondiÃ³ tras 30s. Ejecutando rollback automÃ¡tico..."
+echo "ERROR: Immich no respondiÃƒÂ³ tras 30s. Ejecutando rollback automÃƒÂ¡tico..."
 systemctl stop immich-web.service || true
 rm -rf /opt/immich/app/dist /opt/immich/app/www
 [[ -d "$BACKUP_DIR/dist" ]] && cp -a "$BACKUP_DIR/dist" /opt/immich/app/
