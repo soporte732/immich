@@ -84,15 +84,19 @@
   let loadingMainFeedToggle = $state(false);
 
   $effect(() => {
-    const albumId = data.album.id;
-    const owned = data.album.albumUsers.some(
-      ({ role, user }) => role === AlbumUserRole.Owner && user.id === authManager.user?.id,
-    );
-    if (owned || !authManager.user) {
+    const currentAlbum = album;
+    if (!currentAlbum || !authManager.user) {
       showInMainFeed = false;
       return;
     }
-    fetch(`/api/albums/${albumId}/timeline-visibility`, { credentials: 'include' })
+    const owned = currentAlbum.albumUsers.some(
+      ({ role, user }) => role === AlbumUserRole.Owner && user.id === authManager.user?.id,
+    );
+    if (owned) {
+      showInMainFeed = false;
+      return;
+    }
+    fetch(`/api/albums/${currentAlbum.id}/timeline-visibility`, { credentials: 'include' })
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
         if (body && typeof body.showInTimeline === 'boolean') {
@@ -105,11 +109,11 @@
   });
 
   const handleToggleShowInMainFeed = async () => {
-    if (loadingMainFeedToggle) return;
+    if (loadingMainFeedToggle || !album) return;
     loadingMainFeedToggle = true;
     const nextValue = !showInMainFeed;
     try {
-      const res = await fetch(`/api/albums/${data.album.id}/timeline-visibility`, {
+      const res = await fetch(`/api/albums/${album.id}/timeline-visibility`, {
         method: 'PUT',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },

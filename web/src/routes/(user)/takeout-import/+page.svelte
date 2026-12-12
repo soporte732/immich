@@ -14,11 +14,32 @@
     addAssetsToAlbum,
     checkBulkUpload,
     createAlbum,
+    deleteAlbum,
+    deleteAssets,
     getAllAlbums,
+    getAssetInfo,
     getBaseUrl,
+    removeAssetFromAlbum,
     updateAsset,
     type UpdateAssetDto,
   } from '@immich/sdk';
+  import { onMount } from 'svelte';
+
+  const LAST_IMPORT_STORAGE_KEY = 'immich_takeout_last_import_v1';
+
+  interface DuplicateSnapshot {
+    id: string;
+    prev: UpdateAssetDto;
+  }
+
+  interface LastImportRecord {
+    timestamp: string;
+    zipNames: string[];
+    uploadedAssetIds: string[];
+    updatedDuplicates: DuplicateSnapshot[];
+    createdAlbumIds: string[];
+    addedToAlbums: { albumId: string; assetIds: string[] }[];
+  }
 
   interface ImportStats {
     total: number;
@@ -60,6 +81,37 @@
     errors: 0,
   });
   let logs = $state<string[]>([]);
+  let lastImport = $state<LastImportRecord | null>(null);
+  let reverting = $state(false);
+  let revertStatus = $state('');
+
+  function loadLastImportRecord() {
+    try {
+      const raw = localStorage.getItem(LAST_IMPORT_STORAGE_KEY);
+      if (raw) {
+        lastImport = JSON.parse(raw) as LastImportRecord;
+      }
+    } catch {
+      lastImport = null;
+    }
+  }
+
+  function saveLastImportRecord(record: LastImportRecord | null) {
+    lastImport = record;
+    try {
+      if (record) {
+        localStorage.setItem(LAST_IMPORT_STORAGE_KEY, JSON.stringify(record));
+      } else {
+        localStorage.removeItem(LAST_IMPORT_STORAGE_KEY);
+      }
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  onMount(() => {
+    loadLastImportRecord();
+  });
 
   const imageCount = $derived(items.filter((i) => !i.isVideo).length);
   const videoCount = $derived(items.filter((i) => i.isVideo).length);
@@ -197,6 +249,14 @@
     // Map existing albums by lowercase name so we never create duplicate albums
     const albumIdByLowerName = new Map<string, string>();
     const pendingAlbumAssets = new Map<string, string[]>();
+    const record: LastImportRecord = {
+      timestamp: new Date().toISOString(),
+      zipNames: selectedZips.map((z) => z.name),
+      uploadedAssetIds: [],
+      updatedDuplicates: [],
+      createdAlbumIds: [],
+      addedToAlbums: [],
+    };
 
     if (createAlbumsFromFolders && detectedAlbums.length > 0) {
       try {
@@ -216,6 +276,7 @@
       try {
         const created = await createAlbum({ createAlbumDto: { albumName: albumName.trim() } });
         albumIdByLowerName.set(key, created.id);
+        record.createdAlbumIds.push(created.id);
         addLog(`Álbum creado: "${albumName.trim()}"`);
         return created.id;
       } catch (e) {
@@ -286,9 +347,34 @@
         const checkItem = checkRes.results[0];
 
         if (checkItem?.action === AssetUploadAction.Reject && checkItem.assetId) {
-          // DUPLICATE FOUND: apply JSON metadata to existing asset if enabled!
+          // DUPLICATE FOUND: snapshot previous metadata first so we can revert if needed!
           const updateDto = updateDuplicates ? buildUpdateDto(meta) : null;
           if (updateDto) {
+            try {
+              const existing = await getAssetInfo({ id: checkItem.assetId });
+              const prev: UpdateAssetDto = {};
+              if (updateDto.dateTimeOriginal !== undefined) {
+                prev.dateTimeOriginal = existing.exifInfo?.dateTimeOriginal ?? existing.fileCreatedAt;
+              }
+              if (updateDto.latitude !== undefined && existing.exifInfo?.latitude != null) {
+                prev.latitude = existing.exifInfo.latitude;
+              }
+              if (updateDto.longitude !== undefined && existing.exifInfo?.longitude != null) {
+                prev.longitude = existing.exifInfo.longitude;
+              }
+              if (updateDto.description !== undefined) {
+                prev.description = existing.exifInfo?.description ?? '';
+              }
+              if (updateDto.isFavorite !== undefined) {
+                prev.isFavorite = existing.isFavorite;
+              }
+              if (updateDto.visibility !== undefined) {
+                prev.visibility = existing.visibility;
+              }
+              record.updatedDuplicates.push({ id: checkItem.assetId, prev });
+            } catch {
+              // If snapshot fails, still apply update
+            }
             await updateAsset({ id: checkItem.assetId, updateAssetDto: updateDto });
             queueAlbumAsset(item.albumName, checkItem.assetId);
             stats = {
@@ -352,6 +438,7 @@
             duplicatesSkipped: updateDto ? stats.duplicatesSkipped : stats.duplicatesSkipped + 1,
           };
         } else {
+          if (assetId) record.uploadedAssetIds.push(assetId);
           stats = { ...stats, processed: stats.processed + 1, uploaded: stats.uploaded + 1 };
         }
       } catch (e) {
@@ -374,7 +461,17 @@
             addLog(`Error agregando fotos al álbum "${albumName}": ${e instanceof Error ? e.message : String(e)}`);
           }
         }
+        record.addedToAlbums.push({ albumId, assetIds });
       }
+    }
+
+    if (
+      record.uploadedAssetIds.length > 0 ||
+      record.updatedDuplicates.length > 0 ||
+      record.createdAlbumIds.length > 0 ||
+      record.addedToAlbums.length > 0
+    ) {
+      saveLastImportRecord(record);
     }
 
     currentFileLabel = '';
@@ -384,6 +481,99 @@
         ? 'Importación cancelada por el usuario.'
         : `Finalizado: ${stats.uploaded} subidos, ${stats.duplicatesUpdated} duplicados actualizados con JSON, ${stats.duplicatesSkipped} omitidos, ${stats.errors} errores.`,
     );
+  }
+
+  async function revertLastImport() {
+    if (!lastImport || reverting || running) return;
+    const rec = lastImport;
+    const summary = [
+      rec.uploadedAssetIds.length > 0 ? `• Enviar a papelera ${rec.uploadedAssetIds.length} archivo(s) subidos` : '',
+      rec.updatedDuplicates.length > 0
+        ? `• Restaurar fecha y metadatos previos en ${rec.updatedDuplicates.length} duplicado(s)`
+        : '',
+      rec.createdAlbumIds.length > 0 ? `• Eliminar ${rec.createdAlbumIds.length} álbum(es) creados` : '',
+      rec.addedToAlbums.length > 0 ? `• Quitar asignaciones en ${rec.addedToAlbums.length} álbum(es)` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    if (!confirm(`¿Revertir los cambios de la última subida en ZIP?\n\n${summary}`)) {
+      return;
+    }
+
+    reverting = true;
+    revertStatus = 'Iniciando reversión...';
+    let revertedUploaded = 0;
+    let revertedDuplicates = 0;
+    let revertedAlbums = 0;
+    let revertErrors = 0;
+
+    try {
+      // 1. Restore previous metadata on updated duplicates
+      for (let i = 0; i < rec.updatedDuplicates.length; i++) {
+        const dup = rec.updatedDuplicates[i];
+        revertStatus = `Restaurando metadatos de duplicados (${i + 1}/${rec.updatedDuplicates.length})...`;
+        try {
+          if (Object.keys(dup.prev).length > 0) {
+            await updateAsset({ id: dup.id, updateAssetDto: dup.prev });
+          }
+          revertedDuplicates++;
+        } catch (e) {
+          revertErrors++;
+          addLog(`Error restaurando duplicado ${dup.id}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+
+      // 2. Remove assets from albums & delete newly created albums
+      const createdSet = new Set(rec.createdAlbumIds);
+      for (const entry of rec.addedToAlbums) {
+        if (createdSet.has(entry.albumId)) continue;
+        revertStatus = 'Quitando archivos de álbumes existentes...';
+        for (let i = 0; i < entry.assetIds.length; i += 200) {
+          try {
+            await removeAssetFromAlbum({
+              id: entry.albumId,
+              bulkIdsDto: { ids: entry.assetIds.slice(i, i + 200) },
+            });
+          } catch (e) {
+            revertErrors++;
+            addLog(`Error quitando fotos del álbum ${entry.albumId}: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }
+      }
+
+      for (const albumId of rec.createdAlbumIds) {
+        revertStatus = 'Eliminando álbumes creados...';
+        try {
+          await deleteAlbum({ id: albumId });
+          revertedAlbums++;
+        } catch (e) {
+          revertErrors++;
+          addLog(`Error eliminando álbum ${albumId}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+
+      // 3. Move newly uploaded assets to trash
+      for (let i = 0; i < rec.uploadedAssetIds.length; i += 200) {
+        const chunk = rec.uploadedAssetIds.slice(i, i + 200);
+        revertStatus = `Enviando archivos subidos a papelera (${Math.min(i + chunk.length, rec.uploadedAssetIds.length)}/${rec.uploadedAssetIds.length})...`;
+        try {
+          await deleteAssets({ assetBulkDeleteDto: { ids: chunk, force: false } });
+          revertedUploaded += chunk.length;
+        } catch (e) {
+          revertErrors++;
+          addLog(`Error enviando lote a papelera: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+
+      saveLastImportRecord(null);
+      addLog(
+        `Reversión completada: ${revertedUploaded} enviados a papelera, ${revertedDuplicates} duplicados restaurados, ${revertedAlbums} álbumes eliminados, ${revertErrors} errores.`,
+      );
+    } finally {
+      reverting = false;
+      revertStatus = '';
+    }
   }
 
   function downloadLog() {
@@ -417,6 +607,29 @@
     {#if scanError}
       <div class="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
         {scanError}
+      </div>
+    {/if}
+
+    {#if lastImport}
+      <div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4">
+        <div class="text-sm">
+          <div class="font-semibold">Última importación en ZIP ({new Date(lastImport.timestamp).toLocaleString()})</div>
+          <div class="mt-0.5 text-xs opacity-80">
+            {lastImport.uploadedAssetIds.length} subidos · {lastImport.updatedDuplicates.length} duplicados actualizados ·
+            {lastImport.createdAlbumIds.length} álbumes creados
+          </div>
+          {#if reverting && revertStatus}
+            <div class="mt-1 text-xs font-medium text-amber-300">{revertStatus}</div>
+          {/if}
+        </div>
+        <button
+          type="button"
+          disabled={reverting || running}
+          onclick={revertLastImport}
+          class="rounded-xl border border-red-500/50 bg-red-500/15 px-4 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/25 disabled:opacity-50"
+        >
+          {reverting ? 'Revirtiendo...' : 'Revertir última subida'}
+        </button>
       </div>
     {/if}
 
