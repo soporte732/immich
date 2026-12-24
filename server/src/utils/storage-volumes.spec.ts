@@ -9,6 +9,8 @@ import {
   detectUserStorageVolume,
   getStorageVolumes,
   parseConfiguredStorageVolumes,
+  parseProcMounts,
+  resolveAllStorageVolumes,
   validateStorageVolume,
 } from 'src/utils/storage-volumes.js';
 
@@ -95,5 +97,34 @@ describe('storage-volumes', () => {
       label: 'Disco IA',
       path: resolve(join(extraVolDir, userId)),
     });
+  });
+
+  it('auto-detects /mnt mount points from /proc/mounts and ignores pseudo-filesystems', () => {
+    const procMounts = [
+      '/dev/mapper/DATA-vm--1021--disk--1 / ext4 rw,relatime 0 0',
+      'tmpfs /mnt/temp tmpfs rw,nosuid,nodev 0 0',
+      '/dev/mapper/DATA-vm--1021--disk--0 /mnt/vol_ia ext4 rw,relatime 0 0',
+      '192.168.0.10:/export/fotos /mnt/nas_fotos nfs4 rw,relatime 0 0',
+    ].join('\n');
+
+    const detected = parseProcMounts(procMounts);
+    expect(detected).toEqual([
+      { id: '/mnt/vol_ia', label: 'vol_ia', path: '/mnt/vol_ia', isDefault: false },
+      { id: '/mnt/nas_fotos', label: 'nas_fotos', path: '/mnt/nas_fotos', isDefault: false },
+    ]);
+  });
+
+  it('merges auto-detected volumes while preserving custom env labels', async () => {
+    const autoDetected = [
+      { id: resolve(extraVolDir), label: 'vol_ia', path: resolve(extraVolDir), isDefault: false },
+      { id: '/mnt/vol_familia', label: 'vol_familia', path: '/mnt/vol_familia', isDefault: false },
+    ];
+
+    const merged = await resolveAllStorageVolumes(`${extraVolDir}:Disco IA (Sin respaldo)`, mediaDir, autoDetected);
+    expect(merged.map((v) => ({ path: v.path, label: v.label }))).toEqual([
+      { path: resolve(mediaDir), label: 'Default' },
+      { path: resolve(extraVolDir), label: 'Disco IA (Sin respaldo)' },
+      { path: '/mnt/vol_familia', label: 'vol_familia' },
+    ]);
   });
 });

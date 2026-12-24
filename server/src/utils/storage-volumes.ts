@@ -1,11 +1,31 @@
 import { BadRequestException } from '@nestjs/common';
 import { constants } from 'node:fs';
-import { access, lstat, mkdir, readlink, statfs, symlink } from 'node:fs/promises';
+import { access, lstat, mkdir, readFile, readlink, statfs, symlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { StorageCore } from 'src/cores/storage.core.js';
 import { StorageFolder } from 'src/enum.js';
 
 export const DEFAULT_STORAGE_VOLUME_ID = 'default';
+
+const IGNORED_FS_TYPES = new Set([
+  'autofs',
+  'cgroup',
+  'cgroup2',
+  'configfs',
+  'debugfs',
+  'devpts',
+  'devtmpfs',
+  'fusectl',
+  'hugetlbfs',
+  'mqueue',
+  'proc',
+  'pstore',
+  'ramfs',
+  'securityfs',
+  'sysfs',
+  'tmpfs',
+  'tracefs',
+]);
 
 export interface ConfiguredStorageVolume {
   id: string;
@@ -93,11 +113,89 @@ export const parseConfiguredStorageVolumes = (
   return volumes;
 };
 
+export const parseProcMounts = (content: string, mountPrefix = '/mnt/'): ConfiguredStorageVolume[] => {
+  const volumes: ConfiguredStorageVolume[] = [];
+  const seenPaths = new Set<string>();
+
+  for (const rawLine of content.split('\n')) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) {
+      continue;
+    }
+
+    const parts = line.split(/\s+/);
+    if (parts.length < 3) {
+      continue;
+    }
+
+    const rawMountPoint = parts[1].replaceAll('\\040', ' ').replaceAll('\\011', '\t');
+    const fsType = parts[2];
+
+    if (!rawMountPoint.startsWith(mountPrefix) || rawMountPoint === mountPrefix.replace(/\/$/, '')) {
+      continue;
+    }
+
+    if (IGNORED_FS_TYPES.has(fsType)) {
+      continue;
+    }
+
+    const normalizedPath = rawMountPoint.replace(/\/+$/, '');
+    if (seenPaths.has(normalizedPath)) {
+      continue;
+    }
+    seenPaths.add(normalizedPath);
+
+    volumes.push({
+      id: normalizedPath,
+      label: basename(normalizedPath) || normalizedPath,
+      path: normalizedPath,
+      isDefault: false,
+    });
+  }
+
+  return volumes;
+};
+
+const discoverMountedVolumes = async (): Promise<ConfiguredStorageVolume[]> => {
+  if (process.platform !== 'linux') {
+    return [];
+  }
+
+  try {
+    const content = await readFile('/proc/mounts', 'utf8');
+    return parseProcMounts(content);
+  } catch {
+    return [];
+  }
+};
+
+export const resolveAllStorageVolumes = async (
+  rawEnv: string | undefined = process.env.IMMICH_STORAGE_VOLUMES,
+  mediaLocationOverride?: string,
+  autoDetectedOverride?: ConfiguredStorageVolume[],
+): Promise<ConfiguredStorageVolume[]> => {
+  const configured = parseConfiguredStorageVolumes(rawEnv, mediaLocationOverride);
+  const autoDetected = autoDetectedOverride ?? (await discoverMountedVolumes());
+
+  const seenPaths = new Set(configured.map((volume) => volume.path));
+  const merged = [...configured];
+
+  for (const volume of autoDetected) {
+    if (seenPaths.has(volume.path)) {
+      continue;
+    }
+    seenPaths.add(volume.path);
+    merged.push(volume);
+  }
+
+  return merged;
+};
+
 export const getStorageVolumes = async (
   rawEnv: string | undefined = process.env.IMMICH_STORAGE_VOLUMES,
   mediaLocationOverride?: string,
 ): Promise<StorageVolumeInfo[]> => {
-  const configured = parseConfiguredStorageVolumes(rawEnv, mediaLocationOverride);
+  const configured = await resolveAllStorageVolumes(rawEnv, mediaLocationOverride);
 
   return Promise.all(
     configured.map(async (volume): Promise<StorageVolumeInfo> => {
@@ -134,7 +232,7 @@ export const validateStorageVolume = async (
     return null;
   }
 
-  const configured = parseConfiguredStorageVolumes(rawEnv, mediaLocationOverride);
+  const configured = await resolveAllStorageVolumes(rawEnv, mediaLocationOverride);
   const match = configured.find((volume) => !volume.isDefault && (volume.id === volumeId || volume.path === volumeId));
   if (!match) {
     throw new BadRequestException(`Storage volume "${volumeId}" is not configured`);
@@ -204,7 +302,7 @@ export const detectUserStorageVolume = async (
 
     const rawTarget = await readlink(userUploadPath);
     const resolvedTarget = resolve(uploadBaseDir, rawTarget);
-    const configured = parseConfiguredStorageVolumes(rawEnv, mediaLocation);
+    const configured = await resolveAllStorageVolumes(rawEnv, mediaLocation);
     const matched = configured.find(
       (volume) =>
         !volume.isDefault && (resolvedTarget === volume.path || resolvedTarget.startsWith(`${volume.path}${sep}`)),
