@@ -7,6 +7,7 @@ import { CalendarHeatmapDto, CalendarHeatmapResponseDto } from 'src/dtos/calenda
 import { SessionResponseDto } from 'src/dtos/session.dto.js';
 import { UserPreferencesResponseDto, UserPreferencesUpdateDto } from 'src/dtos/user-preferences.dto.js';
 import {
+  StorageVolumeResponseDto,
   UserAdminCreateDto,
   UserAdminDeleteDto,
   UserAdminResponseDto,
@@ -43,6 +44,17 @@ export class UserAdminController {
   })
   createUserAdmin(@Body() createUserDto: UserAdminCreateDto): Promise<UserAdminResponseDto> {
     return this.service.create(createUserDto);
+  }
+
+  @Get('storage-volumes')
+  @Authenticated({ permission: Permission.AdminUserRead, admin: true })
+  @Endpoint({
+    summary: 'List configured storage volumes',
+    description: 'Retrieve available storage volumes configured for user assignment.',
+    history: new HistoryBuilder().added('v2').stable('v2'),
+  })
+  getStorageVolumesAdmin(): Promise<StorageVolumeResponseDto[]> {
+    return this.service.getStorageVolumes();
   }
 
   @Get(':id')

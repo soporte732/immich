@@ -6,6 +6,7 @@ import { CalendarHeatmapDto, CalendarHeatmapResponseDto } from 'src/dtos/calenda
 import { SessionResponseDto, mapSession } from 'src/dtos/session.dto.js';
 import { UserPreferencesResponseDto, UserPreferencesUpdateDto, mapPreferences } from 'src/dtos/user-preferences.dto.js';
 import {
+  StorageVolumeResponseDto,
   UserAdminCreateDto,
   UserAdminDeleteDto,
   UserAdminResponseDto,
@@ -19,6 +20,12 @@ import { BaseService } from 'src/services/base.service.js';
 import { getCalendarHeatmap } from 'src/services/shared/user-methods.js';
 import { findOrFail } from 'src/utils/misc.js';
 import { getPreferences, getPreferencesPartial, mergePreferences } from 'src/utils/preferences.js';
+import {
+  assignUserToStorageVolume,
+  detectUserStorageVolume,
+  getStorageVolumes,
+  validateStorageVolume,
+} from 'src/utils/storage-volumes.js';
 
 @Injectable()
 export class UserAdminService extends BaseService {
@@ -27,17 +34,31 @@ export class UserAdminService extends BaseService {
       id: dto.id,
       withDeleted: dto.withDeleted,
     });
-    return users.map((user) => mapUserAdmin(user));
+    return Promise.all(
+      users.map(async (user) => {
+        const mapped = mapUserAdmin(user);
+        const volume = await detectUserStorageVolume(user.id);
+        return volume.path ? { ...mapped, storageVolumeLabel: volume.label, storageVolumePath: volume.path } : mapped;
+      }),
+    );
+  }
+
+  getStorageVolumes(): Promise<StorageVolumeResponseDto[]> {
+    return getStorageVolumes();
   }
 
   async create(dto: UserAdminCreateDto): Promise<UserAdminResponseDto> {
-    const { notify, ...userDto } = dto;
+    const { notify, storageVolume, ...userDto } = dto;
     const config = await this.getConfig({ withCache: false });
     if (!config.oauth.enabled && !userDto.password) {
       throw new BadRequestException('password is required');
     }
 
+    const selectedVolume = await validateStorageVolume(storageVolume);
+
     const user = await this.createUser(userDto);
+
+    const assignedVolume = selectedVolume ? await assignUserToStorageVolume(user.id, selectedVolume) : null;
 
     await this.eventRepository.emit('UserSignup', {
       notify: !!notify,
@@ -45,12 +66,17 @@ export class UserAdminService extends BaseService {
       password: userDto.password,
     });
 
-    return mapUserAdmin(user);
+    const mapped = mapUserAdmin(user);
+    return assignedVolume
+      ? { ...mapped, storageVolumeLabel: assignedVolume.label, storageVolumePath: assignedVolume.path }
+      : mapped;
   }
 
   async get(auth: AuthDto, id: string): Promise<UserAdminResponseDto> {
     const user = await this.findOrFail(id, { withDeleted: true });
-    return mapUserAdmin(user);
+    const mapped = mapUserAdmin(user);
+    const volume = await detectUserStorageVolume(user.id);
+    return volume.path ? { ...mapped, storageVolumeLabel: volume.label, storageVolumePath: volume.path } : mapped;
   }
 
   async update(auth: AuthDto, id: string, dto: UserAdminUpdateDto): Promise<UserAdminResponseDto> {

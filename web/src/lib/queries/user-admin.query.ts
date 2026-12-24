@@ -4,6 +4,7 @@ import {
   CalendarHeatmapType,
   createUserAdmin,
   deleteUserAdmin,
+  getStorageVolumesAdmin,
   getUserCalendarHeatmapAdmin,
   getUserPreferencesAdmin,
   getUserSessionsAdmin,
@@ -28,6 +29,13 @@ export const searchUsersAdminQuery = ({ withDeleted = false }: { withDeleted?: b
     queryKey: ['user-admin'],
     queryFn: ({ signal }) => searchUsersAdmin({ withDeleted: true }, { signal }),
     select: (users) => (withDeleted ? users : users.filter((user) => !user.deletedAt)),
+  });
+
+export const getStorageVolumesAdminQuery = () =>
+  queryOptions({
+    queryKey: ['user-admin', 'storage-volumes'],
+    queryFn: ({ signal }) => getStorageVolumesAdmin({ signal }),
+    staleTime: 30_000,
   });
 
 export const getUserAdminQuery = (id: string) =>

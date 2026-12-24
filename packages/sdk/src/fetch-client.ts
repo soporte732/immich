@@ -602,8 +602,28 @@ export type UserAdminResponseDto = {
     status: UserStatus;
     /** Storage label */
     storageLabel: string | null;
+    /** Assigned storage volume label */
+    storageVolumeLabel?: string | null;
+    /** Assigned storage volume path */
+    storageVolumePath?: string | null;
     /** Last update date */
     updatedAt: string;
+};
+export type StorageVolumeResponseDto = {
+    /** Whether the volume is accessible and writable */
+    available: boolean;
+    /** Available free space in bytes */
+    freeBytes: number | null;
+    /** Volume identifier */
+    id: string;
+    /** Whether this is the default media volume */
+    isDefault: boolean;
+    /** Human-readable volume label */
+    label: string;
+    /** Absolute mount path */
+    path: string;
+    /** Total volume size in bytes */
+    totalBytes: number | null;
 };
 export type UserAdminCreateDto = {
     avatarColor?: (UserAvatarColor) | null;
@@ -625,6 +645,8 @@ export type UserAdminCreateDto = {
     shouldChangePassword?: boolean;
     /** Storage label */
     storageLabel?: string | null;
+    /** Storage volume path or identifier */
+    storageVolume?: string | null;
 };
 export type UserAdminDeleteDto = {
     /** Force delete even if user has assets */
@@ -648,6 +670,8 @@ export type UserAdminUpdateDto = {
     shouldChangePassword?: boolean;
     /** Storage label */
     storageLabel?: string | null;
+    /** Storage volume path or identifier */
+    storageVolume?: string | null;
 };
 export type CalendarHeatmapResponseDto = {
     /** Start date in UTC */
@@ -4295,6 +4319,17 @@ export function searchUsersAdmin({ id, withDeleted }: {
         id,
         withDeleted
     }))}`, {
+        ...opts
+    }));
+}
+/**
+ * List configured storage volumes
+ */
+export function getStorageVolumesAdmin(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: StorageVolumeResponseDto[];
+    }>("/admin/users/storage-volumes", {
         ...opts
     }));
 }

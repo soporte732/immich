@@ -2,10 +2,11 @@
   import { createPreloadedQuery, executeMutation } from '#lib/queries/client.ts';
   import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { getStorageQuery } from '#lib/queries/server-info.query.ts';
-  import { createUserAdminMutation } from '#lib/queries/user-admin.query.ts';
+  import { createUserAdminMutation, getStorageVolumesAdminQuery } from '#lib/queries/user-admin.query.ts';
   import { Route } from '#lib/route.ts';
+  import { locale } from '#lib/stores/preferences.store.ts';
   import { ByteUnit, convertToBytes } from '#lib/utils/byte-units.ts';
-  import { Field, FormModal, HelperText, Input, PasswordInput, Stack, Switch } from '@immich/ui';
+  import { Field, FormModal, HelperText, Input, PasswordInput, Stack, Switch, getByteUnitString } from '@immich/ui';
   import { createQuery } from '@tanstack/svelte-query';
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
@@ -13,10 +14,12 @@
   const queries = {
     config: createPreloadedQuery(getUserConfigQuery),
     storage: createQuery(getStorageQuery),
+    storageVolumes: createQuery(getStorageVolumesAdminQuery),
   };
 
   const config = $derived(queries.config.data);
   const serverInfo = $derived(queries.storage.data);
+  const storageVolumes = $derived(queries.storageVolumes.data ?? []);
 
   let success = $state(false);
 
@@ -29,10 +32,13 @@
   let isAdmin = $state(false);
 
   let quotaSize: string | undefined = $state();
+  let storageVolume = $state('default');
   let isCreatingUser = $state(false);
 
+  const selectedVolume = $derived(storageVolumes.find((volume) => volume.id === storageVolume));
+  const selectedDiskLimit = $derived(selectedVolume?.totalBytes ?? serverInfo?.diskSizeRaw);
   let quotaSizeInBytes = $derived(quotaSize === null ? null : convertToBytes(Number(quotaSize), ByteUnit.GiB));
-  let quotaSizeWarning = $derived(quotaSizeInBytes && serverInfo && quotaSizeInBytes > serverInfo.diskSizeRaw);
+  let quotaSizeWarning = $derived(quotaSizeInBytes && selectedDiskLimit && quotaSizeInBytes > selectedDiskLimit);
 
   const passwordMismatch = $derived(password !== passwordConfirm && passwordConfirm.length > 0);
   const passwordMismatchMessage = $derived(passwordMismatch ? $t('password_does_not_match') : '');
@@ -53,7 +59,20 @@
 
     await executeMutation(
       createUserAdminMutation,
-      [{ userAdminCreateDto: { email, password, shouldChangePassword, name, quotaSizeInBytes, notify, isAdmin } }],
+      [
+        {
+          userAdminCreateDto: {
+            email,
+            password,
+            shouldChangePassword,
+            name,
+            quotaSizeInBytes,
+            notify,
+            isAdmin,
+            storageVolume: storageVolume === 'default' ? undefined : storageVolume,
+          },
+        },
+      ],
       { onSuccess: (user) => void goto(Route.viewUser(user), { replaceState: true }) },
     );
 
@@ -93,6 +112,26 @@
     <Field label={$t('name')} required>
       <Input bind:value={name} />
     </Field>
+
+    {#if storageVolumes.length > 1}
+      <Field label={$t('admin.storage_volume')}>
+        <select id="storage-volume" class="immich-form-input w-full" bind:value={storageVolume}>
+          {#each storageVolumes as volume (volume.id)}
+            <option value={volume.id} disabled={!volume.available}>
+              {volume.isDefault ? $t('admin.storage_volume_default') : volume.label}
+              {#if !volume.available}
+                ({$t('admin.storage_volume_unavailable')})
+              {:else if volume.freeBytes !== null}
+                — {getByteUnitString(volume.freeBytes, $locale, 1)} {$t('admin.storage_volume_free')}
+              {/if}
+            </option>
+          {/each}
+        </select>
+        {#if selectedVolume && !selectedVolume.isDefault}
+          <HelperText>{selectedVolume.path}</HelperText>
+        {/if}
+      </Field>
+    {/if}
 
     <Field label={$t('admin.quota_size_gib')}>
       <Input bind:value={quotaSize} type="number" placeholder={$t('unlimited')} min="0" step="1" />

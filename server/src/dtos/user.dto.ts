@@ -83,6 +83,7 @@ export const UserAdminCreateSchema = z
     avatarColor: UserAvatarColorSchema.nullish(),
     pinCode: z.string().regex(pinCodeRegex).nullable().optional().describe('PIN code').meta({ example: '123456' }),
     storageLabel: z.string().pipe(sanitizeFilename).nullish().describe('Storage label'),
+    storageVolume: z.string().nullish().describe('Storage volume path or identifier'),
     quotaSizeInBytes: z.int().min(0).nullish().describe('Storage quota in bytes'),
     shouldChangePassword: z.boolean().optional().describe('Require password change on next login'),
     notify: z.boolean().optional().describe('Send notification email'),
@@ -122,6 +123,8 @@ const UserAdminResponseSchema = UserResponseSchema.extend({
     .describe('Cluster group the user is a member of')
     .meta(new HistoryBuilder().added('v3.2.0').getExtensions()),
   storageLabel: z.string().nullable().describe('Storage label'),
+  storageVolumeLabel: z.string().nullable().optional().describe('Assigned storage volume label'),
+  storageVolumePath: z.string().nullable().optional().describe('Assigned storage volume path'),
   shouldChangePassword: z.boolean().describe('Require password change on next login'),
   isAdmin: z.boolean().describe('Is admin user'),
   createdAt: isoDatetimeToDate.describe('Creation date'),
@@ -135,6 +138,20 @@ const UserAdminResponseSchema = UserResponseSchema.extend({
 }).meta({ id: 'UserAdminResponseDto' });
 
 export class UserAdminResponseDto extends createZodDto(UserAdminResponseSchema) {}
+
+export const StorageVolumeResponseSchema = z
+  .object({
+    id: z.string().describe('Volume identifier'),
+    label: z.string().describe('Human-readable volume label'),
+    path: z.string().describe('Absolute mount path'),
+    isDefault: z.boolean().describe('Whether this is the default media volume'),
+    available: z.boolean().describe('Whether the volume is accessible and writable'),
+    totalBytes: z.number().nullable().describe('Total volume size in bytes'),
+    freeBytes: z.number().nullable().describe('Available free space in bytes'),
+  })
+  .meta({ id: 'StorageVolumeResponseDto' });
+
+export class StorageVolumeResponseDto extends createZodDto(StorageVolumeResponseSchema) {}
 
 export function mapUserAdmin(entity: UserAdmin): UserAdminResponseDto {
   const metadata = entity.metadata || [];

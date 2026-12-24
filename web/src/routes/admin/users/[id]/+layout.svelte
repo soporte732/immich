@@ -149,6 +149,15 @@
               <Heading tag="h3" size="tiny">{$t('id')}</Heading>
               <Code>{user.id}</Code>
             </div>
+            <div>
+              <Heading tag="h3" size="tiny">{$t('admin.storage_volume')}</Heading>
+              {#if user.storageVolumePath}
+                <Text>{user.storageVolumeLabel ?? $t('admin.storage_volume_custom')}</Text>
+                <Code>{user.storageVolumePath}</Code>
+              {:else}
+                <Text>{$t('admin.storage_volume_default')}</Text>
+              {/if}
+            </div>
           </Stack>
         </AdminCard>
 
