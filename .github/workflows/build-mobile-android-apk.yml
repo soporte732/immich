@@ -6,6 +6,9 @@ on:
     tags: [ 'v*', 'mobile-v*' ]
     paths:
       - 'mobile/**'
+      - 'native/**'
+      - 'i18n/**'
+      - 'open-api/**'
       - '.github/workflows/build-mobile-android-apk.yml'
   workflow_dispatch:
 
@@ -15,35 +18,60 @@ permissions:
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: mobile
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Restore Rust Cache
+        uses: actions/cache@v4
         with:
-          java-version: '17'
-          distribution: 'zulu'
+          path: |
+            ~/.rustup/toolchains
+            ~/.rustup/update-hashes
+            ~/.cargo/bin
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: mobile-apk-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'mobile/mise.toml') }}
+          restore-keys: |
+            mobile-apk-rust-${{ runner.os }}-
 
-      - name: Setup Flutter 3.47.2
-        uses: subosito/flutter-action@v2
+      - name: Setup Mise (Flutter, Rust, Java, Node, OpenAPI Generator)
+        uses: jdx/mise-action@v2
         with:
-          flutter-version: '3.47.2'
+          working_directory: ./mobile
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           cache: true
 
-      - name: Install Flutter dependencies
-        run: flutter pub get
+      - name: Restore Gradle Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            mobile/android/.gradle
+          key: mobile-apk-gradle-${{ runner.os }}-${{ hashFiles('mobile/android/**/*.gradle*', 'mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            mobile-apk-gradle-${{ runner.os }}-
 
-      - name: Generate translations and Pigeon platform APIs
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install mobile dependencies and generate Dart OpenAPI SDK
+        run: mise run //mobile:install:ci
+
+      - name: Perform mobile codegen (Native FFI, Pigeon, Drift, Dart, Translations)
         run: |
-          dart run easy_localization:generate -S ../i18n
-          dart run bin/generate_keys.dart
-          ls pigeon/*.dart | xargs -n1 -P4 -I{} dart run pigeon --input {}
+          mise run //mobile:codegen:native
+          mise run //mobile:codegen:pigeon
+          mise run //mobile:codegen:drift:migration
+          mise run //mobile:codegen:dart
+          mise run //mobile:i18n:loader
+          mise run //mobile:i18n:keys
 
       - name: Decode fixed signing keystore (if configured)
+        working-directory: mobile
         env:
           MOBILE_KEYSTORE_BASE64: ${{ secrets.MOBILE_KEYSTORE_BASE64 }}
           TV_KEYSTORE_BASE64: ${{ secrets.TV_KEYSTORE_BASE64 }}
@@ -54,22 +82,26 @@ jobs:
           fi
 
       - name: Build Android APK
+        working-directory: mobile
         env:
           MOBILE_KEYSTORE_PASSWORD: ${{ secrets.MOBILE_KEYSTORE_PASSWORD }}
-          MOBILE_KEY_ALIAS: ${{ secrets.MOBILE_KEY_ALIAS }}
+          MOBILE_KEYSTORE_ALIAS: ${{ secrets.MOBILE_KEYSTORE_ALIAS }}
+          MOBILE_KEYSTORE_KEY_PASSWORD: ${{ secrets.MOBILE_KEY_PASSWORD }}
           MOBILE_KEY_PASSWORD: ${{ secrets.MOBILE_KEY_PASSWORD }}
           TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
-          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+          TV_KEYSTORE_ALIAS: ${{ secrets.TV_KEYSTORE_ALIAS }}
+          TV_KEYSTORE_KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
           TV_KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
         run: |
           if [ -f "$GITHUB_WORKSPACE/mobile/android/key.jks" ]; then
             export ANDROID_STORE_PASSWORD="${MOBILE_KEYSTORE_PASSWORD:-$TV_KEYSTORE_PASSWORD}"
             export ANDROID_KEY_PASSWORD="${MOBILE_KEY_PASSWORD:-${TV_KEY_PASSWORD:-$ANDROID_STORE_PASSWORD}}"
-            export ALIAS="${MOBILE_KEY_ALIAS:-${TV_KEY_ALIAS:-immich-tv}}"
+            export ALIAS="${MOBILE_KEYSTORE_ALIAS:-${TV_KEYSTORE_ALIAS:-immich-tv}}"
           fi
           flutter build apk --release
 
       - name: Copy APK with friendly name
+        working-directory: mobile
         run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/immich-mobile-android.apk
 
       - name: Upload Mobile APK artifact
