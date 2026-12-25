@@ -10,7 +10,7 @@ import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/backup/backup_album.provider.dart';
-import 'package:immich_mobile/providers/backup/drift_backup.provider.dart';
+import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/user.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
@@ -101,7 +101,7 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
       ref.invalidate(authProvider);
       ref.invalidate(serverInfoProvider);
       ref.invalidate(backgroundSyncProvider);
-      ref.invalidate(driftBackupProvider);
+      ref.invalidate(backupProvider);
       ref.invalidate(backupAlbumProvider);
 
       // Await saveAuthInfo right here (just like LoginForm) using the active (possibly refreshed) token
@@ -115,7 +115,7 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
       ref.read(websocketProvider.notifier).connect();
       unawaited(ref.read(serverInfoProvider.notifier).getServerInfo());
       final backgroundManager = ref.read(backgroundSyncProvider);
-      final backupNotifier = ref.read(driftBackupProvider.notifier);
+      final backupNotifier = ref.read(backupProvider.notifier);
       unawaited(
         Future.wait([
           backgroundManager.syncLocal(full: true),
@@ -168,7 +168,7 @@ class _MultiAccountsPageState extends ConsumerState<MultiAccountsPage> {
     );
     if (confirmed != true || !mounted) return;
     await ref.read(multiAccountProvider.notifier).setBackupAccount(acc);
-    ref.invalidate(driftBackupProvider);
+    ref.invalidate(backupProvider);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Copia de seguridad asignada a "${acc.displayName}".')),

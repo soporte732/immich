@@ -11,7 +11,7 @@ import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/string_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
-import 'package:immich_mobile/providers/infrastructure/people.provider.dart';
+import 'package:immich_mobile/data/store.dart' as data_store;
 import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
 
@@ -20,14 +20,14 @@ class PersonMergePage extends ConsumerStatefulWidget {
 
   /// If provided, this person is the target to keep and other selected faces merge into it.
   /// If null, the user first picks the primary face, then picks faces to merge into it.
-  final DriftPerson? primaryPerson;
+  final Person? primaryPerson;
 
   @override
   ConsumerState<PersonMergePage> createState() => _PersonMergePageState();
 }
 
 class _PersonMergePageState extends ConsumerState<PersonMergePage> {
-  DriftPerson? _primary;
+  Person? _primary;
   final Set<String> _selectedIds = {};
   String _query = '';
   bool _merging = false;
@@ -38,7 +38,7 @@ class _PersonMergePageState extends ConsumerState<PersonMergePage> {
     _primary = widget.primaryPerson;
   }
 
-  Future<void> _confirmAndMerge(List<DriftPerson> allPeople) async {
+  Future<void> _confirmAndMerge(List<Person> allPeople) async {
     final primary = _primary;
     if (primary == null || _selectedIds.isEmpty || _merging) return;
 
@@ -93,7 +93,7 @@ class _PersonMergePageState extends ConsumerState<PersonMergePage> {
       }
 
       await ref.read(backgroundSyncProvider).syncRemote();
-      ref.invalidate(driftGetAllPeopleProvider);
+      ref.invalidate(data_store.Store.people.all());
 
       if (mounted) {
         ImmichToast.show(
@@ -120,7 +120,7 @@ class _PersonMergePageState extends ConsumerState<PersonMergePage> {
 
   @override
   Widget build(BuildContext context) {
-    final peopleAsync = ref.watch(driftGetAllPeopleProvider);
+    final peopleAsync = ref.watch(data_store.Store.people.all());
     final primary = _primary;
     final primaryLabel = primary == null
         ? 'Selecciona el rostro principal'
